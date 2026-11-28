@@ -12,6 +12,10 @@ xdist = ["pytest-xdist"]
 # Lint and type checks for test/.
 dev = ["ruff", "ty"]
 
+# Only used to install test dependencies; there is nothing to package.
+[tool.setuptools]
+packages = []
+
 [tool.pytest.ini_options]
 anyio_mode = "auto"
 
