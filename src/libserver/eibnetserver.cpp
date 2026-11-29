@@ -982,11 +982,6 @@ void ConnState::tunnel_response (EIBnet_TunnelACK &r1)
                    r1.seqno, sno);
       return;
     }
-  if (r1.status != 0)
-    {
-      TRACEPRINTF (t, 8, "Wrong status %d", r1.status);
-      return;
-    }
   if (! retries)
     {
       TRACEPRINTF (t, 8, "Unexpected ACK 1");
@@ -995,6 +990,13 @@ void ConnState::tunnel_response (EIBnet_TunnelACK &r1)
   if (type != CT_STANDARD && type != CT_BUSMONITOR)
     {
       TRACEPRINTF (t, 8, "Unexpected Connection Type");
+      return;
+    }
+  if (r1.status != 0)
+    {
+      TRACEPRINTF (t, 8, "Wrong status %d", r1.status);
+      sendtimeout.stop();
+      sendtimeout_cb(sendtimeout, 0);
       return;
     }
   sno++;

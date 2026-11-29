@@ -6,7 +6,6 @@ import time
 from typing import TYPE_CHECKING
 
 import anyio
-import pytest
 
 from knxnet_transport import UdpEndpoint
 from knxnet_wire import (
@@ -64,20 +63,22 @@ async def test_server_disconnects_when_the_repetition_is_not_acked(
     assert await receiver.connection_state() == E_CONNECTION_ID
 
 
-@pytest.mark.deviation
-async def test_ack_with_error_status_is_ignored_like_a_missing_ack(
+async def test_ack_with_error_status_is_handled_like_a_missing_ack(
     knxd_server: Server, new_endpoint: NewEndpoint
 ) -> None:
     sender, receiver, endpoint = await sender_and_receiver(knxd_server, new_endpoint)
     await sender.send_cemi(REQUEST)
-    request = parse_sequenced(await endpoint.request_next(), TUNNELLING_REQUEST)
+    first = await endpoint.request_next()
+    request = parse_sequenced(first, TUNNELLING_REQUEST)
     await endpoint.send(tunnel_ack(receiver.channel, request.seq, E_TUNNELLING_LAYER))
-    with anyio.fail_after(RETRY_AFTER + 1):
+    with anyio.fail_after(RETRY_AFTER / 2):
         repeat = await endpoint.recv()
-    assert repeat.service == TUNNELLING_REQUEST, "the request is still outstanding"
-    with anyio.fail_after(RETRY_AFTER + 1):
+    assert repeat == first, "the request is repeated at once"
+    await endpoint.send(tunnel_ack(receiver.channel, request.seq, E_TUNNELLING_LAYER))
+    with anyio.fail_after(RETRY_AFTER / 2):
         last = await endpoint.recv()
     assert last.service == DISCONNECT_REQUEST
+    assert await receiver.connection_state() == E_CONNECTION_ID
 
 
 async def test_ack_with_wrong_sequence_does_not_complete_the_request(
