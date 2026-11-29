@@ -301,7 +301,7 @@ ErrorCode TunServiceConfig::handleConfigRequest(EIBnet_ConfigRequest &r1)
           int objno = r1.CEMI[3];
           int prop = r1.CEMI[4];
           int count = (r1.CEMI[5] >> 4) & 0x0f;
-          int start = (r1.CEMI[5] & 0x0f) | r1.CEMI[6];
+          int start = ((r1.CEMI[5] & 0x0f) << 8) | r1.CEMI[6];
           res.resize(1);
           res[0] = 0;
           if (obj == 0 && objno == 0)

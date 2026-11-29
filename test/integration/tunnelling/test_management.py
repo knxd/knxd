@@ -67,15 +67,10 @@ async def test_other_objects_return_zero_elements(
     assert answer == bytes([M_PROPREAD_CON, 0x01, 0x02, 3, 0, 0x00, 0x00, 0])
 
 
-@pytest.mark.deviation
-async def test_start_index_above_255_loses_its_high_bits(
-    knxd_server: Server, new_endpoint: NewEndpoint, transport: str
-) -> None:
-    # The start index is computed as (b5 & 0x0f) | b6 instead of ((b5 & 0x0f) << 8) | b6,
-    # so a request for index 0x105 is answered as index 5.
+async def test_start_index_above_255_is_kept(knxd_server: Server, new_endpoint: NewEndpoint, transport: str) -> None:
     session = await management(knxd_server, new_endpoint, transport)
     answer = await read(session, prop_read(0, 0, 5, count=1, start=0x105))
-    assert answer == bytes([M_PROPREAD_CON, 0, 0, 0, 5, 0x00, 0x05, 0])
+    assert answer == bytes([M_PROPREAD_CON, 0, 0, 0, 5, 0x01, 0x05, 0])
 
 
 async def test_repeated_reads_keep_working(knxd_server: Server, new_endpoint: NewEndpoint, transport: str) -> None:
