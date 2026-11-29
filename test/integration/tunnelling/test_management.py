@@ -13,7 +13,6 @@ import pytest
 
 from knxnet_wire import (
     DEVICE_CONFIGURATION_ACK,
-    E_DATA_CONNECTION,
     E_NO_ERROR,
     L_DATA_REQ,
     M_PROPREAD_CON,
@@ -95,14 +94,14 @@ async def test_repeated_reads_keep_working(knxd_server: Server, new_endpoint: Ne
     ],
     ids=["short", "long", "other-service", "tunnel-code"],
 )
-async def test_unsupported_management_requests_get_no_answer(
+async def test_unsupported_management_requests_are_acked_but_dropped(
     knxd_server: Server, new_endpoint: NewEndpoint, transport: str, request_bytes: bytes
 ) -> None:
     session = await management(knxd_server, new_endpoint, transport)
     await session.send_cemi_raw(request_bytes, 0)
     if session.udp:
         ack = parse_sequenced(await session.endpoint.request_next(), DEVICE_CONFIGURATION_ACK)
-        assert ack.status == E_DATA_CONNECTION
+        assert ack.status == E_NO_ERROR
     assert await session.cemi_stream(0.7) == []
 
 

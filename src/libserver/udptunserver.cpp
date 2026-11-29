@@ -165,7 +165,8 @@ void UdpTunChannel::tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *iso
       return;
     }
   r2.status = service->handleTunnelRequest(r1);
-  rno++;
+  if (r2.status == E_NO_ERROR) // the client's repeat of a refused frame is refused again
+    rno++;
   isock->Send (r2.ToPacket (), daddr);
 
   reset_timer(); // presumably the client is alive if it can send
@@ -236,7 +237,8 @@ void UdpTunChannel::config_request(EIBnet_ConfigRequest &r1, EIBNetIPSocket *iso
   r2.channel = r1.channel;
   r2.seqno = r1.seqno;
   r2.status = service->handleConfigRequest(r1);
-  rno++;
+  if (r2.status == E_NO_ERROR) // the client's repeat of a refused frame is refused again
+    rno++;
   isock->Send (r2.ToPacket (), daddr);
 }
 

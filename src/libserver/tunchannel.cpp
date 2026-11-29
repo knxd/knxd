@@ -84,7 +84,7 @@ TunService::~TunService()
 ErrorCode TunService::handleTunnelRequest(EIBnet_TunnelRequest &r1)
 {
   TRACEPRINTF (t, 8, "Got unexpected TUNNELLING_REQUEST");
-  return E_TUNNELING_LAYER;
+  return E_DATA_CONNECTION;
 }
 
 // This method is overwritten on channel classes which expect to receive
@@ -92,7 +92,7 @@ ErrorCode TunService::handleTunnelRequest(EIBnet_TunnelRequest &r1)
 ErrorCode TunService::handleConfigRequest(EIBnet_ConfigRequest &r1)
 {
   TRACEPRINTF (t, 8, "Got unexpected DEVICE_CONFIGURATION_REQUEST");
-  return E_TUNNELING_LAYER;
+  return E_DATA_CONNECTION;
 }
 
 TunServiceLinkLayer::TunServiceLinkLayer(const TunChannelPtr& channel, Router& router, LinkConnectClientPtr c)
@@ -171,7 +171,10 @@ ErrorCode TunServiceLinkLayer::handleTunnelRequest(EIBnet_TunnelRequest &r1)
 
   LDataPtr c = CEMI_to_L_Data(r1.CEMI, t);
   if (!c)
-    return E_TUNNELING_LAYER;
+    {
+      TRACEPRINTF (t, 8, "Unparseable cEMI");
+      return E_NO_ERROR; // ACKed but dropped: an error ACK would make the client repeat and disconnect
+    }
 
   if (c->source_address == 0)
     c->source_address = knxaddr;
@@ -284,7 +287,10 @@ void TunServiceConfig::stop(bool err)
 ErrorCode TunServiceConfig::handleConfigRequest(EIBnet_ConfigRequest &r1)
 {
   if (r1.CEMI.size() <= 1)
-    return E_TUNNELING_LAYER;
+    {
+      TRACEPRINTF (t, 8, "Unparseable cEMI");
+      return E_NO_ERROR; // ACKed but dropped, as for tunnel requests
+    }
 
   if (r1.CEMI[0] == 0xFC) // M_PropRead.req
     {
@@ -329,10 +335,16 @@ ErrorCode TunServiceConfig::handleConfigRequest(EIBnet_ConfigRequest &r1)
           return E_NO_ERROR;
         }
       else
-        return E_DATA_CONNECTION;
+        {
+          TRACEPRINTF (t, 8, "Unparseable M_PropRead.req");
+          return E_NO_ERROR; // ACKed but dropped, as for tunnel requests
+        }
     }
   else
-    return E_DATA_CONNECTION;
+    {
+      TRACEPRINTF (t, 8, "Unsupported message code x%02x", r1.CEMI[0]);
+      return E_NO_ERROR; // ACKed but dropped, as for tunnel requests
+    }
 }
 
 void handleConnectRequest(const EIBnet_ConnectRequest& r1, EIBnet_ConnectResponse& r2,
