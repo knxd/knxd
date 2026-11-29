@@ -47,19 +47,20 @@ async def test_unanswered_server_request_is_repeated_once_with_the_same_sequence
         second = await endpoint.recv()
     assert second == first, "the repetition must be identical (same sequence counter)"
     assert RETRY_AFTER - 0.2 <= time.monotonic() - started <= RETRY_AFTER + 0.8
-    await endpoint.expect_silence(RETRY_AFTER + 1.5)  # a request is repeated only once
+    with anyio.fail_after(RETRY_AFTER + 1):
+        last = await endpoint.recv()
+    assert last.service == DISCONNECT_REQUEST, "a request is repeated only once"
+    await endpoint.expect_silence()
 
 
-@pytest.mark.deviation
-async def test_connection_is_dropped_silently_when_the_repetition_is_not_acked(
+async def test_server_disconnects_when_the_repetition_is_not_acked(
     knxd_server: Server, new_endpoint: NewEndpoint
 ) -> None:
-    # 03_08_04 2.6.1 says the server shall then send a DISCONNECT_REQUEST; it just forgets the channel.
     sender, receiver, endpoint = await sender_and_receiver(knxd_server, new_endpoint)
     await sender.send_cemi(REQUEST)
-    services = [f.service for f in await endpoint.drain(3.5)]
-    assert services == [TUNNELLING_REQUEST, TUNNELLING_REQUEST]
-    assert DISCONNECT_REQUEST not in services
+    frames = await endpoint.drain(3.5)
+    assert [f.service for f in frames] == [TUNNELLING_REQUEST, TUNNELLING_REQUEST, DISCONNECT_REQUEST]
+    assert frames[2].body[0] == receiver.channel
     assert await receiver.connection_state() == E_CONNECTION_ID
 
 
@@ -74,7 +75,9 @@ async def test_ack_with_error_status_is_ignored_like_a_missing_ack(
     with anyio.fail_after(RETRY_AFTER + 1):
         repeat = await endpoint.recv()
     assert repeat.service == TUNNELLING_REQUEST, "the request is still outstanding"
-    await endpoint.expect_silence(RETRY_AFTER + 1.5)
+    with anyio.fail_after(RETRY_AFTER + 1):
+        last = await endpoint.recv()
+    assert last.service == DISCONNECT_REQUEST
 
 
 async def test_ack_with_wrong_sequence_does_not_complete_the_request(

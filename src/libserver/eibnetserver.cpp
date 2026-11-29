@@ -373,6 +373,7 @@ void ConnState::sendtimeout_cb(ev::timer &, int)
     }
   CArray p = out.get ();
   t->TracePacket (2, "dropped no-ACK", p.size(), p.data());
+  send_disconnect();
   stop(true);
 }
 
@@ -404,6 +405,12 @@ void ConnState::send_trigger_cb(ev::async &, int)
 
 void ConnState::timeout_cb(ev::timer &, int)
 {
+  send_disconnect();
+  stop(true);
+}
+
+void ConnState::send_disconnect()
+{
   if (channel > 0)
     {
       EIBnet_DisconnectRequest r;
@@ -415,7 +422,6 @@ void ConnState::timeout_cb(ev::timer &, int)
           std::static_pointer_cast<EIBnetServer>(server)->Send (r.ToPacket (), caddr);
         }
     }
-  stop(true);
 }
 
 void ConnState::stop(bool err)

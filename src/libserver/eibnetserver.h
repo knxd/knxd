@@ -76,6 +76,7 @@ public:
 
   ev::timer timeout;
   void timeout_cb(ev::timer &w, int revents);
+  void send_disconnect();
 
   ev::timer sendtimeout;
   void sendtimeout_cb(ev::timer &w, int revents);
