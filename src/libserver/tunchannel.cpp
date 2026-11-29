@@ -18,16 +18,14 @@
 */
 
 #include "tunchannel.h"
-#include "tcptunserver.h"
 
-TunChannel::TunChannel(const TcpTunConnPtr& connection, uint8_t channelID)
-  : t(TracePtr(new Trace(*connection->t)))
-  , connection(connection)
+TunChannel::TunChannel(const TracePtr& parent, uint8_t channelID)
+  : t(TracePtr(new Trace(*parent)))
   , channelID(channelID)
 {
   char buf[10];
   snprintf(buf, sizeof(buf), "-%02x", channelID);
-  t->setAuxName(connection->t->auxname + buf);
+  t->setAuxName(parent->auxname + buf);
 }
 
 TunChannel::~TunChannel()
@@ -70,92 +68,10 @@ void TunChannel::stop(bool err)
   service->stop(err);
 }
 
-void TunChannel::sendTunnelRequest(const CArray& cemi)
-{
-  auto connection = this->connection.lock();
-  if (!connection)
-    {
-      TRACEPRINTF (t, 8, "Attempt to send tunnel request without a connection");
-      return;
-    }
-
-  EIBnet_TunnelRequest r;
-  r.channel = channelID;
-  r.seqno = sno;
-  r.CEMI = cemi;
-  connection->send(r.ToPacket(IPV4_TCP));
-  sno = (sno + 1) & 0xff;
-}
-
-void TunChannel::sendConfigRequest(const CArray& cemi)
-{
-  auto connection = this->connection.lock();
-  if (!connection)
-    {
-      TRACEPRINTF (t, 8, "Attempt to send config request without a connection");
-      return;
-    }
-
-  EIBnet_ConfigRequest r;
-  r.channel = channelID;
-  r.seqno = sno;
-  r.CEMI = cemi;
-  connection->send(r.ToPacket(IPV4_TCP));
-  sno = (sno + 1) & 0xff;
-}
-
-void TunChannel::receiveTunnelRequest(EIBnet_TunnelRequest &r1)
-{
-  // On UDP, the sequence number would be checked here, but for TCP the sequence
-  // number is not checked. See ISO 22510:2019 section 5.2.5.3.4
-  // if (rno != r1.seqno)
-  //   {
-  //     TRACEPRINTF (t, 8, "Wrong tunnel sequence number %d<->%d",
-  //                  r1.seqno, rno);
-  //   }
-  rno++;
-
-  if (!service)
-    {
-      TRACEPRINTF (t, 8, "No tunnel service set");
-      return;
-    }
-
-  uint8_t status = service->handleTunnelRequest(r1);
-
-  // Note: There are no TUNNELLING_ACKs with TCP, so no way to return the status
-  if (status)
-    TRACEPRINTF (t, 8, "TCP TUNNELLING_REQUEST failed (%d)", status);
-}
-
-void TunChannel::receiveConfigRequest(EIBnet_ConfigRequest &r1)
-{
-  // On UDP, the sequence number would be checked here, but for TCP the sequence
-  // number is not checked. See ISO 22510:2019 section 5.2.5.3.4
-  // if (rno != r1.seqno)
-  //   {
-  //     TRACEPRINTF (t, 8, "Wrong config sequence number %d<->%d",
-  //                  r1.seqno, rno);
-  //   }
-  rno++;
-
-  if (!service)
-    {
-      TRACEPRINTF (t, 8, "No tunnel service set");
-      return;
-    }
-
-  uint8_t status = service->handleConfigRequest(r1);
-
-  // Note: There are no DEVICE_CONFIGURATION_ACKs with TCP, so no way to return
-  // the status
-  if (status)
-    TRACEPRINTF (t, 8, "TCP DEVICE_CONFIGURATION_REQUEST failed (%d)", status);
-}
-
-TunService::TunService(const TunChannelPtr& channel)
+TunService::TunService(const TunChannelPtr& channel, ConnType type)
   : t(channel->t)
   , channel(channel)
+  , type(type)
 {
 }
 
@@ -176,12 +92,12 @@ ErrorCode TunService::handleTunnelRequest(EIBnet_TunnelRequest &r1)
 ErrorCode TunService::handleConfigRequest(EIBnet_ConfigRequest &r1)
 {
   TRACEPRINTF (t, 8, "Got unexpected DEVICE_CONFIGURATION_REQUEST");
-  return E_KNX_CONNECTION;
+  return E_TUNNELING_LAYER;
 }
 
 TunServiceLinkLayer::TunServiceLinkLayer(const TunChannelPtr& channel, Router& router, LinkConnectClientPtr c)
   : SubDriver(c)
-  , TunService(channel)
+  , TunService(channel, CT_STANDARD)
   , router(router)
 {
   SubDriver::t->setAuxName(channel->t->auxname);
@@ -200,6 +116,10 @@ bool TunServiceLinkLayer::setupService()
 
 bool TunServiceLinkLayer::setup()
 {
+  // Force queuing so that a bad or unreachable client can't disable the whole system
+  auto channel_ptr = this->channel.lock();
+  if (channel_ptr && channel_ptr->confirmsLate() && !assureFilter("queue", true))
+    return false;
   if (!SubDriver::setup())
     return false;
 
@@ -219,28 +139,29 @@ void TunServiceLinkLayer::stop(bool err)
 
   freeAddress();
 
+  auto channel_ptr = this->channel.lock();
   auto c = std::dynamic_pointer_cast<LinkConnect>(conn.lock());
-  if (c != nullptr)
+  if (c != nullptr && !(channel_ptr && channel_ptr->unregistersLinkLater()))
     router.unregisterLink(c);
 
   SubDriver::stop(err);
 
   // The router stopped the link: the channel is useless now.
-  auto channel_ptr = this->channel.lock();
   if (channel_ptr && !channel_ptr->closing)
-    {
-      auto connection = channel_ptr->connection.lock();
-      if (connection)
-        connection->closeChannel(channel_ptr, true);
-    }
+    channel_ptr->linkStopped(err);
 }
 
 void TunServiceLinkLayer::send_L_Data (LDataPtr l)
 {
   auto channel_ptr = this->channel.lock();
   if (channel_ptr)
-    channel_ptr->sendTunnelRequest(L_Data_ToCEMI(0x29, l));
+    channel_ptr->sendTunnelRequest(L_Data_ToCEMI(0x29, l), true);
+  else
+    send_Next();
+}
 
+void TunServiceLinkLayer::sent()
+{
   send_Next();
 }
 
@@ -250,7 +171,7 @@ ErrorCode TunServiceLinkLayer::handleTunnelRequest(EIBnet_TunnelRequest &r1)
 
   LDataPtr c = CEMI_to_L_Data(r1.CEMI, t);
   if (!c)
-    return E_DATA_CONNECTION;
+    return E_TUNNELING_LAYER;
 
   if (c->source_address == 0)
     c->source_address = knxaddr;
@@ -271,7 +192,7 @@ ErrorCode TunServiceLinkLayer::handleTunnelRequest(EIBnet_TunnelRequest &r1)
   else
     {
       TRACEPRINTF (t, 8, "Wrong leader x%02x", r1.CEMI[0]);
-      return E_TUNNELING_LAYER;
+      return E_NO_ERROR; // ACKed but dropped: an error ACK would make the client repeat and disconnect
     }
 }
 
@@ -302,7 +223,7 @@ void TunServiceLinkLayer::freeAddress()
 }
 
 TunServiceBusMonitor::TunServiceBusMonitor(const TunChannelPtr& channel, Router& router)
-  : TunService(channel)
+  : TunService(channel, CT_BUSMONITOR)
   , L_Busmonitor_CallBack(channel->t->name)
   , router(router)
 {
@@ -339,7 +260,7 @@ void TunServiceBusMonitor::send_L_Busmonitor(LBusmonPtr l)
 }
 
 TunServiceConfig::TunServiceConfig(const TunChannelPtr& channel)
-  : TunService(channel)
+  : TunService(channel, CT_CONFIG)
 {
 }
 
@@ -362,8 +283,8 @@ void TunServiceConfig::stop(bool err)
 
 ErrorCode TunServiceConfig::handleConfigRequest(EIBnet_ConfigRequest &r1)
 {
-  if (r1.CEMI.size() == 0)
-    return E_DATA_CONNECTION;
+  if (r1.CEMI.size() <= 1)
+    return E_TUNNELING_LAYER;
 
   if (r1.CEMI[0] == 0xFC) // M_PropRead.req
     {
@@ -412,4 +333,92 @@ ErrorCode TunServiceConfig::handleConfigRequest(EIBnet_ConfigRequest &r1)
     }
   else
     return E_DATA_CONNECTION;
+}
+
+void handleConnectRequest(const EIBnet_ConnectRequest& r1, EIBnet_ConnectResponse& r2,
+                          const std::function<TunChannelPtr()>& newChannel,
+                          const std::function<void(const TunChannelPtr&)>& addChannel,
+                          const ServerPtr& server, IniSectionPtr& cfg, const TracePtr& t)
+{
+  Router& router = static_cast<Router &>(server->router);
+  TunChannelPtr chan;
+
+  r2.status = E_CONNECTION_TYPE;
+  if (r1.CRI.size() == 3 && r1.CRI[0] == TUNNEL_CONNECTION)
+    {
+      r2.CRD.resize(3);
+      r2.CRD[0] = TUNNEL_CONNECTION;
+      r2.CRD[1] = 0;
+      r2.CRD[2] = 0;
+      if (r1.CRI[1] != TUNNEL_LINKLAYER && r1.CRI[1] != TUNNEL_BUSMONITOR)
+        {
+          TRACEPRINTF (t, 8, "bad CONNECTION_REQ: [1] x%02x", r1.CRI[1]);
+          r2.status = E_TUNNELING_LAYER;
+          return;
+        }
+      chan = newChannel();
+      if (!chan)
+        {
+          TRACEPRINTF (t, 8, "Out of channel IDs");
+          r2.status = E_NO_MORE_CONNECTIONS;
+          return;
+        }
+      if (r1.CRI[1] == TUNNEL_LINKLAYER)
+        {
+          LinkConnectClientPtr link = LinkConnectClientPtr(new LinkConnectClient(server, cfg, t));
+          auto service = std::make_shared<TunServiceLinkLayer>(chan, router, link);
+          chan->setService(service);
+          link->set_driver(service);
+
+          if (!service->allocAddress())
+            {
+              TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ no free addresses");
+              r2.status = E_NO_MORE_CONNECTIONS;
+              return;
+            }
+          if (!link->setup() || !router.registerLink(link, true))
+            {
+              TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ link setup failed");
+              service->freeAddress();
+              r2.status = E_NO_MORE_CONNECTIONS;
+              return;
+            }
+          TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(service->knxaddr));
+          r2.CRD[1] = (service->knxaddr >> 8) & 0xFF;
+          r2.CRD[2] = (service->knxaddr >> 0) & 0xFF;
+        }
+      else
+        chan->setService(std::make_shared<TunServiceBusMonitor>(chan, router));
+    }
+  else if (r1.CRI.size() == 1 && r1.CRI[0] == DEVICE_MGMT_CONNECTION)
+    {
+      r2.CRD.resize(1);
+      r2.CRD[0] = DEVICE_MGMT_CONNECTION;
+      TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ, no addr (mgmt)");
+      chan = newChannel();
+      if (!chan)
+        {
+          TRACEPRINTF (t, 8, "Out of channel IDs");
+          r2.status = E_NO_MORE_CONNECTIONS;
+          return;
+        }
+      chan->setService(std::make_shared<TunServiceConfig>(chan));
+    }
+  else
+    {
+      TRACEPRINTF (t, 8, "bad CONNECTION_REQ: size %d, [0] x%02x", r1.CRI.size(), r1.CRI[0]);
+      return;
+    }
+
+  if (!chan->setupChannel())
+    {
+      TRACEPRINTF (t, 8, "Channel setup failed");
+      chan->closing = true;
+      chan->service->stop(true);
+      r2.status = E_NO_MORE_CONNECTIONS;
+      return;
+    }
+  addChannel(chan);
+  r2.channel = chan->channelID;
+  r2.status = E_NO_ERROR;
 }

@@ -1,8 +1,8 @@
 """Management connections (DEVICE_MGMT_CONNECTION): the M_PropRead.req handler on all three servers.
 
 Only reading property 0 (the property count) of object 0 is answered with data.
-Every other read gets a zero-element answer. The handler is duplicated in
-`ConnState::config_request` (UDP) and `TunServiceConfig` (TCP/Unix).
+Every other read gets a zero-element answer. All three servers share the
+handler in `TunServiceConfig`.
 """
 
 from __future__ import annotations
