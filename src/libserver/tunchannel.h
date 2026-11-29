@@ -110,11 +110,6 @@ public:
   bool allocAddress();
   void freeAddress();
 
-  bool hasAddress(eibaddr_t a) const override
-  {
-    return knxaddr && knxaddr == a;
-  }
-
   Router& router;
   eibaddr_t knxaddr = 0;
   bool is_stopped = false;
