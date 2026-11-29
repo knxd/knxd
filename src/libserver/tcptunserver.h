@@ -65,7 +65,7 @@ public:
   // Return the next free channel ID, or -1 if no channels are available
   int getFreeChannelID();
   bool openChannel(const TunChannelPtr& channel);
-  void closeChannel(const TunChannelPtr& channel);
+  void closeChannel(const TunChannelPtr& channel, bool announce = false);
   // Return the channel with ID channelID or nullptr if there is no such channel
   TunChannelPtr findChannel(uint8_t channelID);
 
@@ -80,6 +80,7 @@ protected:
 
   uint8_t lastChannelID = 0;
   std::map<uint8_t, TunChannelPtr> channels;
+  bool peer_gone = false;
 };
 
 class TcpTunServerBase : public NetServerBase

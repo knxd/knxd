@@ -84,6 +84,7 @@ void
 TcpTunConn::error_cb()
 {
   TRACEPRINTF (t, 8, "TcpTunConn communication error");
+  peer_gone = true;
   stop(true);
 }
 
@@ -170,10 +171,17 @@ bool TcpTunConn::openChannel(const TunChannelPtr& channel)
   return true;
 }
 
-void TcpTunConn::closeChannel(const TunChannelPtr& channel)
+void TcpTunConn::closeChannel(const TunChannelPtr& channel, bool announce)
 {
   TRACEPRINTF (t, 8, "Closing channel %d", channel->channelID);
 
+  if (announce)
+    {
+      EIBnet_DisconnectRequest r;
+      r.channel = channel->channelID;
+      r.caddr = routeBackAddr();
+      send(r.ToPacket(IPV4_TCP));
+    }
   channel->stop(false);
 
   this->channels.erase(channel->channelID);
@@ -197,7 +205,7 @@ void TcpTunConn::stop(bool err)
       auto it = this->channels.begin();
       if (it == this->channels.end())
         break;
-      closeChannel(it->second);
+      closeChannel(it->second, !peer_gone);
     }
 
   sendbuf.stop();

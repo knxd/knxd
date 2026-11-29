@@ -68,6 +68,8 @@ public:
   uint8_t sno = 0;
   // Receiving sequence counter
   uint8_t rno = 0;
+
+  bool closing = false;
 };
 
 class TunService
@@ -115,6 +117,7 @@ public:
 
   Router& router;
   eibaddr_t knxaddr = 0;
+  bool is_stopped = false;
 };
 
 class TunServiceBusMonitor : public TunService, public L_Busmonitor_CallBack

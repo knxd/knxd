@@ -377,7 +377,6 @@ void ConnState::sendtimeout_cb(ev::timer &, int)
     }
   CArray p = out.get ();
   t->TracePacket (2, "dropped no-ACK", p.size(), p.data());
-  send_disconnect();
   stop(true);
 }
 
@@ -409,7 +408,6 @@ void ConnState::send_trigger_cb(ev::async &, int)
 
 void ConnState::timeout_cb(ev::timer &, int)
 {
-  send_disconnect();
   stop(true);
 }
 
@@ -431,6 +429,9 @@ void ConnState::send_disconnect()
 void ConnState::stop(bool err)
 {
   TRACEPRINTF (t, 8, "Stop Conn %d", channel);
+  if (!disconnected)
+    send_disconnect();
+  disconnected = true;
   if (type == CT_BUSMONITOR)
     dynamic_cast<Router *>(&server->router)->deregisterVBusmonitor(this);
   timeout.stop();
@@ -694,6 +695,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         {
           r2.status = 0;
           TRACEPRINTF ((*i)->t, 8, "DISCONNECT_REQUEST");
+          (*i)->disconnected = true;
           (*i)->stop(false);
           break;
         }

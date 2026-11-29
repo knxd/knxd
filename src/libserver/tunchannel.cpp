@@ -66,6 +66,7 @@ void TunChannel::start()
 
 void TunChannel::stop(bool err)
 {
+  closing = true;
   service->stop(err);
 }
 
@@ -212,6 +213,10 @@ void TunServiceLinkLayer::start()
 
 void TunServiceLinkLayer::stop(bool err)
 {
+  if (is_stopped)
+    return;
+  is_stopped = true;
+
   freeAddress();
 
   auto c = std::dynamic_pointer_cast<LinkConnect>(conn.lock());
@@ -219,6 +224,15 @@ void TunServiceLinkLayer::stop(bool err)
     router.unregisterLink(c);
 
   SubDriver::stop(err);
+
+  // The router stopped the link: the channel is useless now.
+  auto channel_ptr = this->channel.lock();
+  if (channel_ptr && !channel_ptr->closing)
+    {
+      auto connection = channel_ptr->connection.lock();
+      if (connection)
+        connection->closeChannel(channel_ptr, true);
+    }
 }
 
 void TunServiceLinkLayer::send_L_Data (LDataPtr l)

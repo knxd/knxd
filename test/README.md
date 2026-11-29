@@ -62,7 +62,7 @@ difference: UDP has ACKs and sequence counters, TCP and Unix do not.
 | File | Covers |
 |------|--------|
 | `test_connect.py`, `test_connect_busmon_mgmt.py`, `test_connect_errors.py` | CONNECT_REQUEST: addresses, data endpoint, refusals, busmonitor and management channels |
-| `test_lifecycle.py` | CONNECTIONSTATE, DISCONNECT, heartbeat timeout, address release |
+| `test_lifecycle.py` | CONNECTIONSTATE, DISCONNECT, heartbeat timeout, shutdown, address release |
 | `test_data_exchange.py` | telegrams between tunnels, L_Data.con, busmonitor |
 | `test_management.py` | M_PropRead on management connections |
 | `test_discovery.py` | SEARCH and DESCRIPTION; tests with discovery enabled are marked `multicast` |
