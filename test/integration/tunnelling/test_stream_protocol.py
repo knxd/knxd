@@ -11,6 +11,7 @@ from knxnet_wire import (
     E_NO_ERROR,
     L_DATA_CON,
     L_DATA_IND,
+    TUNNEL_BUSMONITOR,
     TUNNELLING_REQUEST,
     Frame,
     config_request,
@@ -83,10 +84,12 @@ async def test_refused_requests_are_dropped_silently(
     endpoint = await stream(knxd_server, new_endpoint, stream_transport)
     tunnel = await Session.connect(endpoint)
     management = await Session.connect(endpoint, None)
+    busmonitor = await Session.connect(endpoint, TUNNEL_BUSMONITOR)
     await endpoint.send(tunnel_request(tunnel.channel, 0, bytes([0x11, 0x00])))  # unparseable cEMI
     await endpoint.send(tunnel_request(tunnel.channel, 0, group_write_cemi(L_DATA_CON, 5)))  # wrong message code
     await endpoint.send(config_request(tunnel.channel, 0, PROP_READ))  # management request on a tunnel
     await endpoint.send(tunnel_request(management.channel, 0, REQUEST))  # tunnel request on a management channel
+    await endpoint.send(tunnel_request(busmonitor.channel, 0, REQUEST))  # tunnel request on a busmonitor channel
     await endpoint.expect_silence()
     assert await tunnel.connection_state() == E_NO_ERROR
 
