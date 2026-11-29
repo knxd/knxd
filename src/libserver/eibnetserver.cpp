@@ -710,33 +710,33 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       r2.status = E_CONNECTION_TYPE;
       if (r1.CRI.size() == 3 && r1.CRI[0] == 4)
         {
-          eibaddr_t a = tunnel ? static_cast<Router &>(router).get_client_addr (t) : 0;
           r2.CRD.resize (3);
           r2.CRD[0] = 0x04;
-          if (tunnel)
-            TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(a));
-          r2.CRD[1] = (a >> 8) & 0xFF;
-          r2.CRD[2] = (a >> 0) & 0xFF;
           if (!tunnel)
             TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ, ignored, not tunneling");
-          else if (!a)
+          else if (r1.CRI[1] != 0x02 && r1.CRI[1] != 0x80)
             {
-              TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ no free addresses");
-              r2.status = E_NO_MORE_CONNECTIONS;
+              r2.status = E_TUNNELING_LAYER;
+              TRACEPRINTF (t, 8, "bad CONNECTION_REQ: [1] x%02x", r1.CRI[1]);
             }
-          else if (r1.CRI[1] == 0x02 || r1.CRI[1] == 0x80)
+          else
             {
-              int id = addClient ((r1.CRI[1] == 0x80) ? CT_BUSMONITOR : CT_STANDARD, r1, a);
+              eibaddr_t a = static_cast<Router &>(router).get_client_addr (t);
+              TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(a));
+              r2.CRD[1] = (a >> 8) & 0xFF;
+              r2.CRD[2] = (a >> 0) & 0xFF;
+              int id = a ? addClient ((r1.CRI[1] == 0x80) ? CT_BUSMONITOR : CT_STANDARD, r1, a) : -1;
               if (id >= 0)
                 {
                   r2.channel = id;
                   r2.status = E_NO_ERROR;
                 }
-            }
-          else
-            {
-              r2.status = E_TUNNELING_LAYER;
-              TRACEPRINTF (t, 8, "bad CONNECTION_REQ: [1] x%02x", r1.CRI[1]);
+              else
+                {
+                  if (a)
+                    static_cast<Router &>(router).release_client_addr (a);
+                  r2.status = E_NO_MORE_CONNECTIONS;
+                }
             }
         }
       else if (r1.CRI.size() == 1 && r1.CRI[0] == 3)
@@ -750,6 +750,8 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
               r2.channel = id;
               r2.status = E_NO_ERROR;
             }
+          else
+            r2.status = E_NO_MORE_CONNECTIONS;
         }
       else
         {

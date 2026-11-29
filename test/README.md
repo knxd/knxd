@@ -4,10 +4,10 @@ This suite contains **integration tests only**. Each scenario starts a real
 `knxd` and checks its observable behaviour from outside, over its sockets.
 
 Tests marked `@pytest.mark.deviation` pin behaviour that differs from the KNX
-specification or is a known bug (for example the address leak after a refused
-UDP connect). When such a bug is fixed, update the test and drop the marker.
-Run only those tests with `-m deviation`, or leave them out with
-`-m "not deviation"`.
+specification or is a known bug (for example the ACK that the TCP server sends
+for a request on an unknown channel). When such a bug is fixed, update the
+test and drop the marker. Run only those tests with `-m deviation`, or leave
+them out with `-m "not deviation"`.
 
 ## Layout
 
