@@ -342,6 +342,8 @@ void handleConnectRequest(const EIBnet_ConnectRequest& r1, EIBnet_ConnectRespons
 {
   Router& router = static_cast<Router &>(server->router);
   TunChannelPtr chan;
+  LinkConnectClientPtr link;
+  std::shared_ptr<TunServiceLinkLayer> linklayer;
 
   r2.status = E_CONNECTION_TYPE;
   if (r1.CRI.size() == 3 && r1.CRI[0] == TUNNEL_CONNECTION)
@@ -365,27 +367,20 @@ void handleConnectRequest(const EIBnet_ConnectRequest& r1, EIBnet_ConnectRespons
         }
       if (r1.CRI[1] == TUNNEL_LINKLAYER)
         {
-          LinkConnectClientPtr link = LinkConnectClientPtr(new LinkConnectClient(server, cfg, t));
-          auto service = std::make_shared<TunServiceLinkLayer>(chan, router, link);
-          chan->setService(service);
-          link->set_driver(service);
+          link = LinkConnectClientPtr(new LinkConnectClient(server, cfg, t));
+          linklayer = std::make_shared<TunServiceLinkLayer>(chan, router, link);
+          chan->setService(linklayer);
+          link->set_driver(linklayer);
 
-          if (!service->allocAddress())
+          if (!linklayer->allocAddress())
             {
               TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ no free addresses");
               r2.status = E_NO_MORE_CONNECTIONS;
               return;
             }
-          if (!link->setup() || !router.registerLink(link, true))
-            {
-              TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ link setup failed");
-              service->freeAddress();
-              r2.status = E_NO_MORE_CONNECTIONS;
-              return;
-            }
-          TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(service->knxaddr));
-          r2.CRD[1] = (service->knxaddr >> 8) & 0xFF;
-          r2.CRD[2] = (service->knxaddr >> 0) & 0xFF;
+          TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(linklayer->knxaddr));
+          r2.CRD[1] = (linklayer->knxaddr >> 8) & 0xFF;
+          r2.CRD[2] = (linklayer->knxaddr >> 0) & 0xFF;
         }
       else
         chan->setService(std::make_shared<TunServiceBusMonitor>(chan, router));
@@ -414,7 +409,19 @@ void handleConnectRequest(const EIBnet_ConnectRequest& r1, EIBnet_ConnectRespons
     {
       TRACEPRINTF (t, 8, "Channel setup failed");
       chan->closing = true;
-      chan->service->stop(true);
+      // The link is not registered yet, so only the address needs undoing.
+      if (linklayer)
+        linklayer->freeAddress();
+      else
+        chan->service->stop(true);
+      r2.status = E_NO_MORE_CONNECTIONS;
+      return;
+    }
+  if (link && (!link->setup() || !router.registerLink(link, true)))
+    {
+      TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ link setup failed");
+      chan->closing = true;
+      linklayer->freeAddress();
       r2.status = E_NO_MORE_CONNECTIONS;
       return;
     }
