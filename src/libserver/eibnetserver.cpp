@@ -963,12 +963,12 @@ void ConnState::tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *isock)
             TRACEPRINTF (t, 8, "Wrong leader x%02x", r1.CEMI[0]);
         }
       else
-        r2.status = 0x29;
+        r2.status = E_TUNNELING_LAYER;
     }
   else
     {
       TRACEPRINTF (t, 8, "Type not CT_STANDARD (%d)", type);
-      r2.status = 0x29;
+      r2.status = E_TUNNELING_LAYER;
     }
   rno++;
   isock->Send (r2.ToPacket (), daddr);
