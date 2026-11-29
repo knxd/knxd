@@ -377,7 +377,7 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
                   r2.channel = chan->channelID;
                 }
               else
-                r2.status = E_TUNNELING_LAYER;
+                r2.status = E_NO_MORE_CONNECTIONS;
             }
           else if (r1.CRI[1] == TUNNEL_BUSMONITOR)
             {
@@ -393,7 +393,7 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
                   r2.channel = chan->channelID;
                 }
               else
-                r2.status = E_TUNNELING_LAYER;
+                r2.status = E_NO_MORE_CONNECTIONS;
             }
           else
             {
@@ -427,7 +427,7 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
               r2.channel = chan->channelID;
             }
           else
-            r2.status = E_TUNNELING_LAYER;
+            r2.status = E_NO_MORE_CONNECTIONS;
         }
       else
         {
