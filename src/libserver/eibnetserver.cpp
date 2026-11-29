@@ -721,11 +721,12 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
             }
           else
             {
-              eibaddr_t a = static_cast<Router &>(router).get_client_addr (t);
+              ConnType type = (r1.CRI[1] == 0x80) ? CT_BUSMONITOR : CT_STANDARD;
+              eibaddr_t a = (type == CT_STANDARD) ? static_cast<Router &>(router).get_client_addr (t) : 0;
               TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(a));
               r2.CRD[1] = (a >> 8) & 0xFF;
               r2.CRD[2] = (a >> 0) & 0xFF;
-              int id = a ? addClient ((r1.CRI[1] == 0x80) ? CT_BUSMONITOR : CT_STANDARD, r1, a) : -1;
+              int id = (a || type == CT_BUSMONITOR) ? addClient (type, r1, a) : -1;
               if (id >= 0)
                 {
                   r2.channel = id;
