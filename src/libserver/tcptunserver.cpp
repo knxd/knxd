@@ -442,7 +442,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
   if (p1.service == TUNNEL_REQUEST)
     {
       EIBnet_TunnelRequest r1;
-      EIBnet_TunnelACK r2;
       if (parseEIBnet_TunnelRequest(p1, r1))
         {
           t->TracePacket(2, "unparseable TUNNEL_REQUEST", p1.data);
@@ -455,8 +454,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
       if (!channel)
         {
           TRACEPRINTF (t, 8, "TUNNEL_REQUEST on unknown channel %d", r1.channel);
-          r2.status = E_CONNECTION_ID;
-          send(r2.ToPacket(IPV4_TCP));
           return;
         }
 
@@ -468,7 +465,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
   if (p1.service == DEVICE_CONFIGURATION_REQUEST)
     {
       EIBnet_ConfigRequest r1;
-      EIBnet_ConfigACK r2;
       if (parseEIBnet_ConfigRequest(p1, r1))
         {
           t->TracePacket(2, "unparseable DEVICE_CONFIGURATION_REQUEST", p1.data);
@@ -481,8 +477,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
       if (!channel)
         {
           TRACEPRINTF (t, 8, "DEVICE_CONFIGURATION_REQUEST on unknown channel %d", r1.channel);
-          r2.status = E_CONNECTION_ID;
-          send(r2.ToPacket(IPV4_TCP));
           return;
         }
 
