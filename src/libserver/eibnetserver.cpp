@@ -284,8 +284,6 @@ bool ConnState::setup()
     return false;
   if (! SubDriver::setup())
     return false;
-  if (type == CT_BUSMONITOR && ! dynamic_cast<Router *>(&server->router)->registerVBusmonitor(this))
-    return false;
 
   addAddress(addr);
   TRACEPRINTF (t, 8, "Start Conn %d", channel);
@@ -340,9 +338,15 @@ rt:
       s->no = 1;
       s->type = type;
       s->nat = r1.nat;
-      if(!conn->setup())
-        return -1;
-      if(!static_cast<Router &>(router).registerLink(conn, true))
+      // Only link-layer tunnels exchange telegrams with the router.
+      if (type == CT_STANDARD)
+        {
+          if(!conn->setup())
+            return -1;
+          if(!static_cast<Router &>(router).registerLink(conn, true))
+            return -1;
+        }
+      else if (type == CT_BUSMONITOR && !static_cast<Router &>(router).registerVBusmonitor(s.get()))
         return -1;
       connections.push_back(s);
       return id;

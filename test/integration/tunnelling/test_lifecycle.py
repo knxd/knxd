@@ -6,6 +6,7 @@ import time
 from typing import TYPE_CHECKING
 
 import anyio
+import pytest
 
 from knxnet_transport import StreamEndpoint, UdpEndpoint
 from knxnet_wire import (
@@ -13,6 +14,7 @@ from knxnet_wire import (
     DISCONNECT_REQUEST,
     E_CONNECTION_ID,
     E_NO_ERROR,
+    TUNNEL_BUSMONITOR,
     TUNNEL_LINKLAYER,
     channel_request,
     hpai,
@@ -53,6 +55,17 @@ async def test_disconnect_closes_the_channel(knxd_server: Server, new_endpoint: 
     assert await session.disconnect() == E_NO_ERROR
     assert await session.connection_state() == E_CONNECTION_ID
     assert await session.disconnect() == E_CONNECTION_ID
+
+
+@pytest.mark.parametrize("layer", [TUNNEL_BUSMONITOR, None], ids=["busmonitor", "management"])
+async def test_disconnect_closes_a_busmonitor_or_management_channel(
+    knxd_server: Server, new_endpoint: NewEndpoint, transport: str, layer: int | None
+) -> None:
+    endpoint = await new_endpoint(knxd_server, transport)
+    session = await Session.connect(endpoint, layer)
+    assert await session.disconnect() == E_NO_ERROR
+    assert await session.connection_state() == E_CONNECTION_ID
+    assert (await Session.connect(endpoint, layer)).channel  # the server still accepts new ones
 
 
 async def test_disconnect_of_an_unknown_channel_is_refused(
