@@ -84,6 +84,7 @@ public:
 private:
   void queue (const CArray& cemi);
   void next ();
+  void acked (uint8_t seqno, uint8_t status, bool type_ok);
 };
 
 using UdpTunChannelPtr = std::shared_ptr<UdpTunChannel>;

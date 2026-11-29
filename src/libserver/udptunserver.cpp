@@ -71,7 +71,9 @@ void UdpTunChannel::linkStopped (bool err)
 
 void UdpTunChannel::sendtimeout_cb(ev::timer &, int)
 {
-  if (++retries <= 2)
+  // Repeats before disconnecting: 03_08_03 2.3 (management), 03_08_04 2.6.1 (tunnelling)
+  const int repeats = service->type == CT_CONFIG ? 3 : 1;
+  if (retries <= repeats)
     {
       send_trigger.send();
       return;
@@ -103,7 +105,8 @@ void UdpTunChannel::send_trigger_cb(ev::async &, int)
       p = r.ToPacket ();
     }
   retries ++;
-  sendtimeout.start(TUNNELING_REQUEST_TIMEOUT,0);
+  sendtimeout.start(service->type == CT_CONFIG ? DEVICE_CONFIGURATION_REQUEST_TIMEOUT
+                    : TUNNELING_REQUEST_TIMEOUT, 0);
   parent->mcast->Send (p, daddr);
 }
 
@@ -175,25 +178,37 @@ void UdpTunChannel::tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *iso
 void UdpTunChannel::tunnel_response (EIBnet_TunnelACK &r1)
 {
   TRACEPRINTF (t, 8, "TUNNEL_ACK");
-  if (sno != r1.seqno)
+  acked (r1.seqno, r1.status,
+         service->type == CT_STANDARD || service->type == CT_BUSMONITOR);
+}
+
+void UdpTunChannel::config_response (EIBnet_ConfigACK &r1)
+{
+  TRACEPRINTF (t, 8, "CONFIG_ACK");
+  acked (r1.seqno, r1.status, service->type == CT_CONFIG);
+}
+
+void UdpTunChannel::acked (uint8_t seqno, uint8_t status, bool type_ok)
+{
+  if (sno != seqno)
     {
       TRACEPRINTF (t, 8, "Wrong sequence %d<->%d",
-                   r1.seqno, sno);
+                   seqno, sno);
       return;
     }
   if (! retries)
     {
-      TRACEPRINTF (t, 8, "Unexpected ACK 1");
+      TRACEPRINTF (t, 8, "Unexpected ACK");
       return;
     }
-  if (service->type != CT_STANDARD && service->type != CT_BUSMONITOR)
+  if (!type_ok)
     {
       TRACEPRINTF (t, 8, "Unexpected Connection Type");
       return;
     }
-  if (r1.status != 0)
+  if (status != 0)
     {
-      TRACEPRINTF (t, 8, "Wrong status %d", r1.status);
+      TRACEPRINTF (t, 8, "Wrong status %d", status);
       sendtimeout.stop();
       sendtimeout_cb(sendtimeout, 0);
       return;
@@ -240,36 +255,6 @@ void UdpTunChannel::config_request(EIBnet_ConfigRequest &r1, EIBNetIPSocket *iso
   if (r2.status == E_NO_ERROR) // the client's repeat of a refused frame is refused again
     rno++;
   isock->Send (r2.ToPacket (), daddr);
-}
 
-void UdpTunChannel::config_response (EIBnet_ConfigACK &r1)
-{
-  TRACEPRINTF (t, 8, "CONFIG_ACK");
-  if (sno != r1.seqno)
-    {
-      TRACEPRINTF (t, 8, "Wrong sequence %d<->%d",
-                   r1.seqno, sno);
-      return;
-    }
-  if (r1.status != 0)
-    {
-      TRACEPRINTF (t, 8, "Wrong status %d", r1.status);
-      return;
-    }
-  if (!retries)
-    {
-      TRACEPRINTF (t, 8, "Unexpected ACK 2");
-      return;
-    }
-  if (service->type != CT_CONFIG)
-    {
-      TRACEPRINTF (t, 8, "Unexpected Connection Type");
-      return;
-    }
-  sno++;
-  sendtimeout.stop();
-
-  out.get ();
-  retries = 0;
-  next();
+  reset_timer();
 }

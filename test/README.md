@@ -70,7 +70,8 @@ difference: UDP has ACKs and sequence counters, TCP and Unix do not.
 | `test_stream_protocol.py`, `test_stream_framing.py` | TCP/Unix: no ACKs, stream framing, malformed headers |
 | `test_concurrency.py` | many clients on all three servers sending at once: delivery, order, L_Data.con |
 
-The suite waits for real protocol timeouts (1 s retransmission, 2 s heartbeat).
+The suite waits for real protocol timeouts (1 s tunnelling and 10 s management
+retransmission, 2 s heartbeat).
 
 ### Code coverage
 

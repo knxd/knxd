@@ -21,6 +21,7 @@ from knxnet_wire import (
     parse_hpai,
     tunnel_cri,
 )
+from server_config import PROP_READ
 from tunnel_session import Session, connect
 
 if TYPE_CHECKING:
@@ -162,6 +163,19 @@ async def test_connectionstate_requests_keep_a_connection_alive(
     while time.monotonic() < deadline:
         await anyio.sleep(0.5)
         assert await session.connection_state() == E_NO_ERROR
+
+
+async def test_management_requests_keep_a_connection_alive(
+    start_server: StartServer, new_endpoint: NewEndpoint, transport: str
+) -> None:
+    server = await start_server(heartbeat=HEARTBEAT)
+    session = await Session.connect(await new_endpoint(server, transport), None)
+    deadline = time.monotonic() + 2 * HEARTBEAT + 1
+    while time.monotonic() < deadline:
+        await anyio.sleep(0.5)
+        await session.send_cemi(PROP_READ)
+        assert await session.next_cemi() is not None, "channel closed"
+    assert await session.connection_state() == E_NO_ERROR
 
 
 async def test_closing_a_stream_connection_releases_its_address(
