@@ -302,7 +302,7 @@ EIBNetIPSocket::io_recv_cb (ev::io &, int)
         {
           t->TracePacket (0, "Recv", i, buf);
           EIBNetIPPacket *p =
-            EIBNetIPPacket::fromPacket (CArray (buf, i), r);
+            EIBNetIPPacket::fromPacket (CArray (buf, i), r, IPV4_UDP);
           if (p)
             on_recv(p);
           else

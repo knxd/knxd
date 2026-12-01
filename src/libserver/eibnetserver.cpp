@@ -421,7 +421,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       if (!GetSourceAddress (t, &r1.caddr, &r2.caddr))
         goto out;
       r2.caddr.sin_port = Port;
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
 
@@ -458,7 +458,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       d.family = 5;
       if (route)
         r2.services.push_back (d);
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == ROUTING_INDICATION)
@@ -497,7 +497,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       if (r2.status)
         TRACEPRINTF (t, 2, "Unknown connection %d", r2.channel);
 
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == DISCONNECT_REQUEST)
@@ -522,7 +522,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         }
       if (r2.status)
         TRACEPRINTF (t, 8, "DISCONNECT_REQUEST on %d", r1.channel);
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == CONNECTION_REQUEST)
@@ -569,7 +569,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         }
       r2.daddr.sin_port = Port;
       r2.nat = r1.nat;
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == TUNNEL_REQUEST)

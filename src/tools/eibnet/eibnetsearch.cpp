@@ -162,7 +162,7 @@ main (int ac, char *ag[])
   EIBnet_SearchRequest req;
   EIBNetIPPacket *p1;
   req.caddr = saddr;
-  sock->Send (req.ToPacket ());
+  sock->Send (req.ToPacket (IPV4_UDP));
   ev_run (EV_DEFAULT_ 0);
   delete sock;
   return 0;

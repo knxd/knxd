@@ -94,7 +94,7 @@ void UdpTunChannel::send_trigger_cb(ev::async &, int)
       r.channel = channelID;
       r.seqno = sno;
       r.CEMI = out.front ();
-      p = r.ToPacket ();
+      p = r.ToPacket (IPV4_UDP);
     }
   else
     {
@@ -102,7 +102,7 @@ void UdpTunChannel::send_trigger_cb(ev::async &, int)
       r.channel = channelID;
       r.seqno = sno;
       r.CEMI = out.front ();
-      p = r.ToPacket ();
+      p = r.ToPacket (IPV4_UDP);
     }
   retries ++;
   sendtimeout.start(service->type == CT_CONFIG ? DEVICE_CONFIGURATION_REQUEST_TIMEOUT
@@ -125,7 +125,7 @@ void UdpTunChannel::send_disconnect()
         {
           r.caddr.sin_port = parent->Port;
           r.nat = nat;
-          parent->Send (r.ToPacket (), caddr);
+          parent->Send (r.ToPacket (IPV4_UDP), caddr);
         }
     }
 }
@@ -158,7 +158,7 @@ void UdpTunChannel::tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *iso
   if (rno == ((r1.seqno + 1) & 0xff))
     {
       TRACEPRINTF (t, 8, "Lost ACK for %d", rno);
-      isock->Send (r2.ToPacket (), daddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), daddr);
       return;
     }
   if (rno != r1.seqno)
@@ -170,7 +170,7 @@ void UdpTunChannel::tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *iso
   r2.status = service->handleTunnelRequest(r1);
   if (r2.status == E_NO_ERROR) // the client's repeat of a refused frame is refused again
     rno++;
-  isock->Send (r2.ToPacket (), daddr);
+  isock->Send (r2.ToPacket (IPV4_UDP), daddr);
 
   reset_timer(); // presumably the client is alive if it can send
 }
@@ -240,7 +240,7 @@ void UdpTunChannel::config_request(EIBnet_ConfigRequest &r1, EIBNetIPSocket *iso
     {
       r2.channel = r1.channel;
       r2.seqno = r1.seqno;
-      isock->Send (r2.ToPacket (), daddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), daddr);
       return;
     }
   if (rno != r1.seqno)
@@ -254,7 +254,7 @@ void UdpTunChannel::config_request(EIBnet_ConfigRequest &r1, EIBNetIPSocket *iso
   r2.status = service->handleConfigRequest(r1);
   if (r2.status == E_NO_ERROR) // the client's repeat of a refused frame is refused again
     rno++;
-  isock->Send (r2.ToPacket (), daddr);
+  isock->Send (r2.ToPacket (IPV4_UDP), daddr);
 
   reset_timer();
 }
