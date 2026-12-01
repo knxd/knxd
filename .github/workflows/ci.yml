@@ -19,11 +19,17 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get dist-upgrade -y
-        sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev libsystemd-dev libev-dev libfmt-dev libinih-dev
+        sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev libsystemd-dev libev-dev libfmt-dev libinih-dev python3 python3-venv
 
     - uses: actions/checkout@v7
       with:
         fetch-depth: 0 # Full history to be able to determine version number
+
+    - name: Create test virtualenv
+      run: |
+        python3 -m venv .venv
+        .venv/bin/pip install 'test/[xdist]'
+        echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
     - name: Bootstrap
       run: sh bootstrap.sh
@@ -35,7 +41,7 @@ jobs:
       run: make -j$(nproc)
 
     - name: Test
-      run: make -j1 test
+      run: make test
 
     - name: Install
       run: sudo make -j1 install
@@ -51,7 +57,7 @@ jobs:
       run: |
         apk update
         apk upgrade
-        apk add git build-base autoconf automake libtool argp-standalone linux-headers libusb-dev libev-dev fmt-dev inih-dev
+        apk add git build-base autoconf automake libtool argp-standalone linux-headers libusb-dev libev-dev fmt-dev inih-dev python3 py3-pip
 
     - name: Configure git in container
       run: |
@@ -60,6 +66,12 @@ jobs:
     - uses: actions/checkout@v7
       with:
         fetch-depth: 0 # Full history to be able to determine version number
+
+    - name: Create test virtualenv
+      run: |
+        python3 -m venv .venv
+        .venv/bin/pip install 'test/[xdist]'
+        echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
     - name: Bootstrap
       run: sh bootstrap.sh
@@ -71,7 +83,7 @@ jobs:
       run: make -j$(nproc)
 
     - name: Test
-      run: make -j1 test
+      run: make test
 
     - name: Install
       run: make -j1 install
