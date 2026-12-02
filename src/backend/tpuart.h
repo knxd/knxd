@@ -74,6 +74,8 @@ protected:
   virtual void do_send_Next();
   void do__send_Next();
   void send_again();
+  /** bytes to send before the control byte of octet i */
+  virtual void index_prefix (CArray &, unsigned) {}
   void in_check();
 
   /** OK to send next packet */
