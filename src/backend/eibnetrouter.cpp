@@ -28,6 +28,7 @@ EIBNetIPRouter::EIBNetIPRouter (const LinkConnectPtr_& c, IniSectionPtr& s)
   : HWBusDriver(c,s)
 {
   t->setAuxName("ip");
+  busy_timer.set<EIBNetIPRouter,&EIBNetIPRouter::busy_cb>(this);
 }
 
 void
@@ -89,6 +90,8 @@ EIBNetIPRouter::stop(bool err)
 void
 EIBNetIPRouter::stop_()
 {
+  busy_timer.stop();
+  held.reset();
   if (sock)
     {
       delete sock;
@@ -120,6 +123,14 @@ EIBNetIPRouter::setup()
 void
 EIBNetIPRouter::send_L_Data (LDataPtr l)
 {
+  ev::tstamp now = ev::now(EV_DEFAULT);
+  if (now < busy_until)
+    {
+      // send_Next() is only called once the frame is out, which holds the queue
+      held = std::move(l);
+      busy_timer.start(busy_until - now, 0);
+      return;
+    }
   EIBNetIPPacket p;
   p.data = L_Data_ToCEMI (0x29, l);
   p.service = ROUTING_INDICATION;
@@ -128,8 +139,53 @@ EIBNetIPRouter::send_L_Data (LDataPtr l)
 }
 
 void
+EIBNetIPRouter::busy_cb(ev::timer &, int)
+{
+  if (held)
+    send_L_Data (std::move(held));
+}
+
+void
+EIBNetIPRouter::routing_busy(const CArray &data)
+{
+  // structure length, device state, wait time (ms), control field
+  if (data.size() < 6 || data[0] < 6)
+    {
+      TRACEPRINTF (t, 2, "Short ROUTING_BUSY (%d)", data.size());
+      return;
+    }
+  unsigned wait = (data[2] << 8) | data[3];
+  unsigned control = (data[4] << 8) | data[5];
+  if (control != 0)
+    return; // only a control field of 0 applies to every device
+
+  // Several routers can be busy: each one received during the pause adds
+  // up to 50 ms at random, so the routers don't all resume at once.
+  ev::tstamp now = ev::now(EV_DEFAULT);
+  if (now >= busy_until)
+    busy_count = 0;
+  busy_count++;
+  ev::tstamp until = now + wait / 1000.0
+                     + (double) random() / RAND_MAX * busy_count * 0.05;
+  if (until > busy_until)
+    busy_until = until;
+  TRACEPRINTF (t, 2, "ROUTING_BUSY: pausing %.3f s", busy_until - now);
+  if (held)
+    {
+      busy_timer.stop();
+      busy_timer.start(busy_until - now, 0);
+    }
+}
+
+void
 EIBNetIPRouter::read_cb(EIBNetIPPacket *p)
 {
+  if (p->service == ROUTING_BUSY)
+    {
+      routing_busy (p->data);
+      delete p;
+      return;
+    }
   if (p->service != ROUTING_INDICATION)
     {
       delete p;

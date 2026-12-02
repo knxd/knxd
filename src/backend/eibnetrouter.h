@@ -37,6 +37,14 @@ DRIVER(EIBNetIPRouter,ip)
 
   void read_cb(EIBNetIPPacket *p);
   void stop_();
+
+  /** ROUTING_BUSY flow control (03_08_05 2.3.5): hold sending until then */
+  ev::timer busy_timer;
+  ev::tstamp busy_until = 0;
+  unsigned busy_count = 0;
+  LDataPtr held;
+  void routing_busy(const CArray &data);
+  void busy_cb(ev::timer &w, int revents);
 public:
   EIBNetIPRouter (const LinkConnectPtr_& c, IniSectionPtr& s);
   virtual ~EIBNetIPRouter ();
