@@ -31,4 +31,4 @@ ignore = ["PLR2004"]
 
 [tool.ruff.lint.isort]
 # Sibling modules imported via pytest's rootdir-relative sys.path insertion
-known-first-party = ["knxnet_transport", "knxnet_wire", "server_config", "tunnel_session"]
+known-first-party = ["eibd_wire", "knxnet_transport", "knxnet_wire", "server_config", "tunnel_session"]

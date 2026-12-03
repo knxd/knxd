@@ -40,6 +40,11 @@ def pytest_configure(config: pytest.Config) -> None:
         "markers",
         "multicast: uses fixed multicast groups or ports; runs in parallel only with a network namespace per worker",
     )
+    config.addinivalue_line(
+        "markers",
+        "deviation: pins current behaviour that deviates from the KNX specification or is a known bug; "
+        "expect these tests to change when the behaviour is fixed",
+    )
 
 
 def _netns() -> str:
@@ -188,6 +193,12 @@ class Processes:
 
     def stderr_tail(self, name: str) -> str:
         return _tail(self._paths(name)[1])
+
+    def process(self, name: str) -> Process:
+        """The process started as `name`; asserts it is still in the table (not stopped)."""
+        proc = self._running.get(name)
+        assert proc is not None, f"no process named {name!r}"
+        return proc
 
     async def stop_all(self) -> None:
         while self._running:
