@@ -65,6 +65,12 @@ CEMI_to_L_Data (const CArray & data, TracePtr tr)
       TRACEPRINTF (tr, 7, "start too large (%d/%d)", data.size(),start);
       return nullptr;
     }
+  if (data[6 + start] == 0xff)
+    {
+      // the LSDU would be 256 bytes; TP1 and cEMI frames carry at most 255
+      TRACEPRINTF (tr, 7, "LSDU too long (%d)", data[6 + start] + 1);
+      return nullptr;
+    }
   if (data.size() < 7 + start + data[6 + start] + 1)
     {
       TRACEPRINTF (tr, 7, "packet too short (%d/%d)", data.size(), 7 + start + data[6 + start] + 1);
