@@ -34,6 +34,7 @@
 #include "link.h"
 #include "lpdu.h"
 #include "server.h"
+#include "udptunserver.h"
 
 #ifndef IFHWADDRLEN
 #define IFHWADDRLEN 6
@@ -41,64 +42,6 @@
 
 class EIBnetServer;
 using EIBnetServerPtr = std::shared_ptr<EIBnetServer>;
-
-enum ConnType
-{
-  CT_NONE = 0,
-  CT_STANDARD,
-  CT_BUSMONITOR,
-  CT_CONFIG,
-};
-
-/* add formatter for fmt >= 10.0.0 */
-inline int format_as(ConnType t) { return t; }
-
-/** Driver for tunnels */
-class ConnState: public SubDriver, public L_Busmonitor_CallBack
-{
-public:
-  ConnState (EIBnetServer *parent, LinkConnectClientPtr c, eibaddr_t addr);
-  virtual ~ConnState ();
-  bool setup();
-  // void start();
-  void stop(bool err);
-
-  EIBnetServer *parent;
-
-  eibaddr_t addr;
-  uint8_t channel;
-  uint8_t sno;
-  uint8_t rno;
-  int retries;
-  ConnType type = CT_NONE;
-  int no;
-  bool nat;
-
-  ev::timer timeout;
-  void timeout_cb(ev::timer &w, int revents);
-
-  ev::timer sendtimeout;
-  void sendtimeout_cb(ev::timer &w, int revents);
-  ev::async send_trigger;
-  void send_trigger_cb(ev::async &w, int revents);
-  bool do_send_next = false;
-  Queue < CArray > out;
-  void reset_timer();
-
-  struct sockaddr_in daddr;
-  struct sockaddr_in caddr;
-
-  // handle various packets from the connection
-  void tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *isock);
-  void tunnel_response(EIBnet_TunnelACK &r1);
-  void config_request(EIBnet_ConfigRequest &r1, EIBNetIPSocket *isock);
-  void config_response (EIBnet_ConfigACK &r1);
-
-  void send_L_Data (LDataPtr l);
-  void send_L_Busmonitor (LBusmonPtr l);
-};
-
-using ConnStatePtr = std::shared_ptr<ConnState>;
 
 /** Driver for routing */
 class EIBnetDriver : public SubDriver
@@ -128,7 +71,7 @@ using EIBnetDriverPtr = std::shared_ptr<EIBnetDriver>;
 
 SERVER(EIBnetServer,ets_router)
 {
-  friend class ConnState;
+  friend class UdpTunChannel;
   friend class EIBnetDriver;
 
 public:
@@ -140,7 +83,7 @@ public:
 
   void handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock);
 
-  void drop_connection (ConnStatePtr s);
+  void drop_connection (UdpTunChannelPtr s);
   ev::async drop_trigger;
   void drop_trigger_cb(ev::async &w, int revents);
 
@@ -185,11 +128,9 @@ private:
   IniSectionPtr router_cfg;
   IniSectionPtr tunnel_cfg;
 
-  std::vector < ConnStatePtr > connections;
-  Queue < ConnStatePtr > drop_q;
+  std::vector < UdpTunChannelPtr > connections;
+  Queue < UdpTunChannelPtr > drop_q;
 
-  int addClient (ConnType type, const EIBnet_ConnectRequest & r1,
-                 eibaddr_t addr = 0);
   void addNAT (const LDataPtr &&l);
 
   void recv_cb(EIBNetIPPacket *p);

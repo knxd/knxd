@@ -1,13 +1,13 @@
 AUTOMAKE_OPTIONS=1.9
 ACLOCAL_AMFLAGS = -I m4
-EXTRA_DIST=SubmittingPatches .gitignore tools/version.sh
+EXTRA_DIST=SubmittingPatches.md .gitignore tools/version.sh
 
 CONFIGURE_DEPENDENCIES=debian/changelog
 ## rebuild when the version changes
 
 BUILDDIRS = 
 
-SUBDIRS=. src systemd
+SUBDIRS=. src systemd test
 DIST_SUBDIRS    = $(SUBDIRS)
 
 BUILT_SOURCES=path.h version.h
@@ -40,3 +40,4 @@ config.h: configure
 test: all
 	sh tools/test.sh
 	-python3 tools/tpuart_test.py
+	$(MAKE) $(AM_MAKEFLAGS) -C test check

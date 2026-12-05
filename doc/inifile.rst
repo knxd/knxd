@@ -251,7 +251,7 @@ A "debug" section may contain these options:
 
   The minimum severity level of error messages to be printed.
 
-  Possible values are 0…6, corresponding to none fatal error warning note info debug.
+  Possible values are 0…8, corresponding to none fatal critical error warning note info debug trace.
 
   Optional; default: warning.
 
@@ -858,7 +858,8 @@ with the standardized KNX tunneling or routing protocols.
 
 * multicast-address (string: IP address; 1st option of -S/--Server)
 
-  The multicast IP address to use.
+  The multicast IP address to use. knxd only joins this group when routing
+  or discovery is enabled.
 
   Optional; the default is 224.0.23.12.
 

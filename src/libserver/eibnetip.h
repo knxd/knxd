@@ -187,7 +187,7 @@ public:
   /** create from character array */
   static EIBNetIPPacket *fromPacket (const CArray & c,
                                      const struct sockaddr_in src,
-                                     HostProtocolCode protocol = IPV4_UDP);
+                                     HostProtocolCode protocol);
   /** convert to character array */
   CArray ToPacket () const;
 };
@@ -198,7 +198,7 @@ public:
   EIBnet_SearchRequest ();
   struct sockaddr_in caddr;
   bool nat = false;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_SearchRequest (const EIBNetIPPacket & p,
@@ -219,7 +219,7 @@ public:
   char name[30];
   struct sockaddr_in caddr;
   bool nat = false;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_SearchResponse (const EIBNetIPPacket & p,
@@ -231,7 +231,7 @@ public:
   EIBnet_DescriptionRequest ();
   struct sockaddr_in caddr;
   bool nat = false;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_DescriptionRequest (const EIBNetIPPacket & p,
@@ -251,7 +251,7 @@ public:
   uint8_t MAC[6];
   char name[30];
   CArray optional;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_DescriptionResponse (const EIBNetIPPacket & p,
@@ -265,7 +265,7 @@ public:
   struct sockaddr_in daddr;
   CArray CRI;
   bool nat = false;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_ConnectRequest (const EIBNetIPPacket & p,
@@ -280,7 +280,7 @@ public:
   struct sockaddr_in daddr;
   bool nat = false;
   CArray CRD;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_ConnectResponse (const EIBNetIPPacket & p,
@@ -294,7 +294,7 @@ public:
   uint8_t status = 0;
   struct sockaddr_in caddr;
   bool nat = false;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_ConnectionStateRequest (const EIBNetIPPacket & p,
@@ -306,7 +306,7 @@ public:
   EIBnet_ConnectionStateResponse () = default;
   uint8_t channel = 0;
   uint8_t status = 0;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_ConnectionStateResponse (const EIBNetIPPacket & p,
@@ -319,7 +319,7 @@ public:
   struct sockaddr_in caddr;
   uint8_t channel = 0;
   bool nat = false;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_DisconnectRequest (const EIBNetIPPacket & p,
@@ -331,7 +331,7 @@ public:
   EIBnet_DisconnectResponse () = default;
   uint8_t channel = 0;
   uint8_t status = 0;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_DisconnectResponse (const EIBNetIPPacket & p,
@@ -344,7 +344,7 @@ public:
   uint8_t channel = 0;
   uint8_t seqno = 0;
   CArray CEMI;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_ConfigRequest (const EIBNetIPPacket & p,
@@ -357,7 +357,7 @@ public:
   uint8_t channel = 0;
   uint8_t seqno = 0;
   uint8_t status = 0;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_ConfigACK (const EIBNetIPPacket & p, EIBnet_ConfigACK & r); // @todo rename to parseEIBnet_DeviceConfigurationAck
@@ -369,7 +369,7 @@ public:
   uint8_t channel = 0;
   uint8_t seqno = 0;
   CArray CEMI;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_TunnelRequest (const EIBNetIPPacket & p,
@@ -382,21 +382,21 @@ public:
   uint8_t channel = 0;
   uint8_t seqno = 0;
   uint8_t status = 0;
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_TunnelACK (const EIBNetIPPacket & p, EIBnet_TunnelACK & r);
 
 class EIBnet_RoutingIndication
 {
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_RoutingIndication (const EIBNetIPPacket & p, EIBnet_RoutingIndication & r);
 
 class EIBnet_RoutingLostMessage
 {
-  EIBNetIPPacket ToPacket (HostProtocolCode protocol = IPV4_UDP) const;
+  EIBNetIPPacket ToPacket (HostProtocolCode protocol) const;
 };
 
 int parseEIBnet_RoutingLostMessage (const EIBNetIPPacket & p, EIBnet_RoutingLostMessage & r);
@@ -465,7 +465,7 @@ public:
   InfoCallback on_error;
   InfoCallback on_next;
 
-  EIBNetIPSocket (struct sockaddr_in bindaddr, bool reuseaddr, TracePtr tr,
+  EIBNetIPSocket (struct sockaddr_in bindaddr, TracePtr tr,
                   SockMode mode = S_RDWR);
   virtual ~EIBNetIPSocket ();
   bool init ();

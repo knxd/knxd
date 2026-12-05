@@ -1,3 +1,9 @@
+knxd (0.20.0-1) unstable; urgency=medium
+
+  * Merge
+
+ -- Matthias Urlichs <matthias@urlichs.de>  Sat, 05 Dec 2026 09:42:04 +0100
+
 knxd (0.14.77-1) unstable; urgency=medium
 
   * Merge

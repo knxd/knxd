@@ -19,7 +19,6 @@
 
 #include "tcptunserver.h"
 #include "config.h"
-#include "tunchannel.h"
 
 #include <unistd.h>
 #include <netinet/tcp.h>
@@ -60,7 +59,7 @@ TcpTunConn::TcpTunConn(TcpTunServerBase *parent, uint32_t connectionID, int fd)
       if (inet_ntop(localSocketAddress.sin_family, &localSocketAddress.sin_addr, addrStr, sizeof(addrStr)))
         {
           char addrPortStr[INET_ADDRSTRLEN + 6];
-          snprintf(addrPortStr, sizeof(addrPortStr), "%s:%hu", addrStr, localSocketAddress.sin_port);
+          snprintf(addrPortStr, sizeof(addrPortStr), "%s:%hu", addrStr, ntohs(localSocketAddress.sin_port));
           t->setAuxName(addrPortStr);
         }
       else
@@ -84,6 +83,7 @@ void
 TcpTunConn::error_cb()
 {
   TRACEPRINTF (t, 8, "TcpTunConn communication error");
+  peer_gone = true;
   stop(true);
 }
 
@@ -150,40 +150,27 @@ int TcpTunConn::getFreeChannelID()
     }
 }
 
-bool TcpTunConn::openChannel(const TunChannelPtr& channel)
-{
-  if (channels.find(channel->channelID) != channels.end())
-    {
-      TRACEPRINTF (t, 8, "Attempting to reuse open channel ID");
-      return false;
-    }
-
-  if (!channel->setupChannel())
-    {
-      TRACEPRINTF (t, 8, "Channel setup failed");
-      channel->stop(true);
-      return false;
-    }
-
-  this->channels[channel->channelID] = channel;
-
-  return true;
-}
-
-void TcpTunConn::closeChannel(const TunChannelPtr& channel)
+void TcpTunConn::closeChannel(const TunChannelPtr& channel, bool announce)
 {
   TRACEPRINTF (t, 8, "Closing channel %d", channel->channelID);
 
+  if (announce)
+    {
+      EIBnet_DisconnectRequest r;
+      r.channel = channel->channelID;
+      r.caddr = routeBackAddr();
+      send(r.ToPacket(IPV4_TCP));
+    }
   channel->stop(false);
 
   this->channels.erase(channel->channelID);
 }
 
-TunChannelPtr TcpTunConn::findChannel(uint8_t channelID)
+TcpTunChannelPtr TcpTunConn::findChannel(uint8_t channelID)
 {
   auto it = this->channels.find(channelID);
   if (it == this->channels.end())
-    return TunChannelPtr();
+    return TcpTunChannelPtr();
   return it->second;
 }
 
@@ -197,7 +184,7 @@ void TcpTunConn::stop(bool err)
       auto it = this->channels.begin();
       if (it == this->channels.end())
         break;
-      closeChannel(it->second);
+      closeChannel(it->second, !peer_gone);
     }
 
   sendbuf.stop();
@@ -317,123 +304,19 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
 
       reset_timer();
 
-      if (r1.CRI.size() == 3 && r1.CRI[0] == TUNNEL_CONNECTION)
-        {
-          int newChannelID = getFreeChannelID();
-          if (newChannelID < 0)
-          {
-            TRACEPRINTF (t, 8, "Out of channel IDs");
-            r2.status = E_NO_MORE_CONNECTIONS;
-            send(r2.ToPacket(IPV4_TCP));
-            return;
-          }
-
-          if (r1.CRI[1] == TUNNEL_LINKLAYER)
-            {
-              LinkConnectClientPtr link = LinkConnectClientPtr(new LinkConnectClient(std::dynamic_pointer_cast<TcpTunServerBase>(parent->shared_from_this()), parent->tunnel_cfg, t));
-
-              auto chan = std::make_shared<TunChannel>(shared_from_this(), newChannelID);
-              auto service = std::make_shared<TunServiceLinkLayer>(chan, static_cast<Router &>(parent->router), link);
-              chan->setService(service);
-
-              link->set_driver(service);
-
-              if (!link->setup())
-                {
-                  TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ link setup failed");
-                  r2.status = E_NO_MORE_CONNECTIONS;
-                  send(r2.ToPacket(IPV4_TCP));
-                  chan->stop(true);
-                  return;
-                }
-
-              if (!static_cast<Router &>(parent->router).registerLink(link, true))
-                {
-                  TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ registering link failed");
-                  r2.status = E_NO_MORE_CONNECTIONS;
-                  send(r2.ToPacket(IPV4_TCP));
-                  chan->stop(true);
-                  return;
-                }
-
-              // Allocate an address
-              if (!service->allocAddress())
-                {
-                  TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ no free addresses");
-                  r2.status = E_NO_MORE_CONNECTIONS;
-                  send(r2.ToPacket(IPV4_TCP));
-                  chan->stop(true);
-                  return;
-                }
-
-              if (openChannel(chan))
-                {
-                  r2.CRD.resize(3);
-                  r2.CRD[0] = TUNNEL_CONNECTION;
-                  TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(service->knxaddr));
-                  r2.CRD[1] = (service->knxaddr >> 8) & 0xFF;
-                  r2.CRD[2] = (service->knxaddr >> 0) & 0xFF;
-                  r2.status = E_NO_ERROR;
-                  r2.channel = chan->channelID;
-                }
-              else
-                r2.status = E_TUNNELING_LAYER;
-            }
-          else if (r1.CRI[1] == TUNNEL_BUSMONITOR)
-            {
-              r2.CRD.resize(3);
-              r2.CRD[0] = TUNNEL_CONNECTION;
-              r2.CRD[1] = 0;
-              r2.CRD[2] = 0;
-              auto chan = std::make_shared<TunChannel>(shared_from_this(), newChannelID);
-              chan->setService(std::make_shared<TunServiceBusMonitor>(chan, static_cast<Router &>(parent->router)));
-              if (openChannel(chan))
-                {
-                  r2.status = E_NO_ERROR;
-                  r2.channel = chan->channelID;
-                }
-              else
-                r2.status = E_TUNNELING_LAYER;
-            }
-          else
-            {
-              r2.status = E_TUNNELING_LAYER;
-              TRACEPRINTF (t, 8, "bad CONNECTION_REQ: [1] x%02x", r1.CRI[1]);
-              send(r2.ToPacket(IPV4_TCP));
-              return;
-            }
-        }
-      else if (r1.CRI.size() == 1 && r1.CRI[0] == DEVICE_MGMT_CONNECTION)
-        {
-          r2.CRD.resize(1);
-          r2.CRD[0] = DEVICE_MGMT_CONNECTION;
-          TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ, no addr (mgmt)");
-
-          int newChannelID = getFreeChannelID();
-          if (newChannelID < 0)
-          {
-            TRACEPRINTF (t, 8, "Out of channel IDs");
-            r2.status = E_NO_MORE_CONNECTIONS;
-            send(r2.ToPacket(IPV4_TCP));
-            return;
-          }
-
-          auto chan = std::make_shared<TunChannel>(shared_from_this(), newChannelID);
-          chan->setService(std::make_shared<TunServiceConfig>(chan));
-
-          if (openChannel(chan))
-            {
-              r2.status = E_NO_ERROR;
-              r2.channel = chan->channelID;
-            }
-          else
-            r2.status = E_TUNNELING_LAYER;
-        }
-      else
-        {
-          TRACEPRINTF (t, 8, "bad CONNECTION_REQ: size %d, [0] x%02x", r1.CRI.size(), r1.CRI[0]);
-          r2.status = E_CONNECTION_TYPE;
-        }
+      handleConnectRequest(r1, r2,
+                           [this]() -> TunChannelPtr
+                           {
+                             int id = getFreeChannelID();
+                             if (id < 0)
+                               return nullptr;
+                             return std::make_shared<TcpTunChannel>(shared_from_this(), id);
+                           },
+                           [this](const TunChannelPtr& c)
+                           {
+                             channels[c->channelID] = std::static_pointer_cast<TcpTunChannel>(c);
+                           },
+                           std::dynamic_pointer_cast<Server>(parent->shared_from_this()), parent->tunnel_cfg, t);
 
       send(r2.ToPacket(IPV4_TCP));
       return;
@@ -442,7 +325,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
   if (p1.service == TUNNEL_REQUEST)
     {
       EIBnet_TunnelRequest r1;
-      EIBnet_TunnelACK r2;
       if (parseEIBnet_TunnelRequest(p1, r1))
         {
           t->TracePacket(2, "unparseable TUNNEL_REQUEST", p1.data);
@@ -455,8 +337,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
       if (!channel)
         {
           TRACEPRINTF (t, 8, "TUNNEL_REQUEST on unknown channel %d", r1.channel);
-          r2.status = E_CONNECTION_ID;
-          send(r2.ToPacket(IPV4_TCP));
           return;
         }
 
@@ -468,7 +348,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
   if (p1.service == DEVICE_CONFIGURATION_REQUEST)
     {
       EIBnet_ConfigRequest r1;
-      EIBnet_ConfigACK r2;
       if (parseEIBnet_ConfigRequest(p1, r1))
         {
           t->TracePacket(2, "unparseable DEVICE_CONFIGURATION_REQUEST", p1.data);
@@ -481,8 +360,6 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
       if (!channel)
         {
           TRACEPRINTF (t, 8, "DEVICE_CONFIGURATION_REQUEST on unknown channel %d", r1.channel);
-          r2.status = E_CONNECTION_ID;
-          send(r2.ToPacket(IPV4_TCP));
           return;
         }
 
@@ -494,6 +371,89 @@ TcpTunConn::handlePacket(const EIBNetIPPacket &p1)
     }
 
   TRACEPRINTF (t, 8, "Unexpected service type: %04x", p1.service);
+}
+
+TcpTunChannel::TcpTunChannel(const TcpTunConnPtr& connection, uint8_t channelID)
+  : TunChannel(connection->t, channelID)
+  , connection(connection)
+{
+}
+
+void TcpTunChannel::send(const EIBNetIPPacket& p)
+{
+  auto connection = this->connection.lock();
+  if (!connection)
+    {
+      TRACEPRINTF (t, 8, "Attempt to send a request without a connection");
+      return;
+    }
+  connection->send(p);
+  sno = (sno + 1) & 0xff;
+}
+
+void TcpTunChannel::sendTunnelRequest(const CArray& cemi, bool notify)
+{
+  EIBnet_TunnelRequest r;
+  r.channel = channelID;
+  r.seqno = sno;
+  r.CEMI = cemi;
+  send(r.ToPacket(IPV4_TCP));
+  // Written to the stream buffer: as delivered as it gets on TCP.
+  if (notify && service)
+    service->sent();
+}
+
+void TcpTunChannel::sendConfigRequest(const CArray& cemi)
+{
+  EIBnet_ConfigRequest r;
+  r.channel = channelID;
+  r.seqno = sno;
+  r.CEMI = cemi;
+  send(r.ToPacket(IPV4_TCP));
+}
+
+void TcpTunChannel::linkStopped(bool)
+{
+  auto connection = this->connection.lock();
+  if (connection)
+    connection->closeChannel(shared_from_this(), true);
+}
+
+void TcpTunChannel::receiveTunnelRequest(EIBnet_TunnelRequest &r1)
+{
+  // The sequence number is not checked on TCP. See ISO 22510:2019 section 5.2.5.3.4
+  rno++;
+
+  if (!service)
+    {
+      TRACEPRINTF (t, 8, "No tunnel service set");
+      return;
+    }
+
+  uint8_t status = service->handleTunnelRequest(r1);
+
+  // Note: There are no TUNNELLING_ACKs with TCP, so no way to return the status
+  if (status)
+    TRACEPRINTF (t, 8, "TCP TUNNELLING_REQUEST failed (%d)", status);
+}
+
+void TcpTunChannel::receiveConfigRequest(EIBnet_ConfigRequest &r1)
+{
+  // The sequence number is not checked on TCP. See ISO 22510:2019 section 5.2.5.3.4
+  rno++;
+
+  if (!service)
+    {
+      TRACEPRINTF (t, 8, "No tunnel service set");
+      return;
+    }
+
+  uint8_t status = service->handleConfigRequest(r1);
+
+  // Note: There are no DEVICE_CONFIGURATION_ACKs with TCP, so no way to return
+  // the status
+  if (status)
+    TRACEPRINTF (t, 8, "TCP DEVICE_CONFIGURATION_REQUEST failed (%d)", status);
 }
 
 TcpTunServerBase::TcpTunServerBase(BaseRouter& r, IniSectionPtr& s)
@@ -563,7 +523,7 @@ TcpTunServer::setup()
 void
 TcpTunServer::start()
 {
-  int reuse = 1;
+  int reuse = port != 0;
 
   if (ignore_when_systemd && static_cast<Router &>(router).using_systemd)
     {
@@ -573,9 +533,10 @@ TcpTunServer::start()
     }
 
   struct sockaddr_in addr;
+  socklen_t len = sizeof (addr);
 
   TRACEPRINTF (t, 8, "OpenInetSocket %d", port);
-  memset(&addr, 0, sizeof (addr));
+  memset(&addr, 0, len);
   addr.sin_family = AF_INET;
   addr.sin_port = htons(port);
   addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -589,7 +550,7 @@ TcpTunServer::start()
 
   setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof (reuse));
 
-  if (bind(fd, (struct sockaddr *) &addr, sizeof (addr)) == -1)
+  if (bind(fd, (struct sockaddr *) &addr, len) == -1)
     {
       ERRORPRINTF (t, E_ERROR | 150, "OpenInetSocket %d: bind: %s", port, strerror(errno));
       goto ex2;
@@ -600,6 +561,13 @@ TcpTunServer::start()
       ERRORPRINTF (t, E_ERROR | 154, "OpenSocket: listen: %s", strerror(errno));
       goto ex2;
     }
+
+  if (getsockname (fd, (struct sockaddr *) &addr, &len) == -1)
+    {
+      ERRORPRINTF (t, E_ERROR | 157, "OpenInetSocket %d: getsockname: %s", port, strerror(errno));
+      goto ex2;
+    }
+  ERRORPRINTF (t, E_INFO | 158, "Server '%s' is listening for KNXnet/IP on TCP port %d", cfg->name, ntohs (addr.sin_port));
 
   TRACEPRINTF (t, 8, "Socket opened");
   NetServerBase::start();

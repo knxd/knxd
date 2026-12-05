@@ -68,8 +68,8 @@ const
   return c;
 }
 
-EIBNetIPSocket::EIBNetIPSocket (struct sockaddr_in bindaddr, bool reuseaddr,
-                                TracePtr tr, SockMode mode)
+EIBNetIPSocket::EIBNetIPSocket (struct sockaddr_in bindaddr, TracePtr tr,
+                                SockMode mode)
 {
   int i;
   t = tr;
@@ -92,7 +92,8 @@ EIBNetIPSocket::EIBNetIPSocket (struct sockaddr_in bindaddr, bool reuseaddr,
     return;
   set_non_blocking(fd);
 
-  if (reuseaddr)
+  // With SO_REUSEADDR, Linux may hand out an ephemeral UDP port that another reusing socket already has.
+  if (bindaddr.sin_port != 0)
     {
       i = 1;
       if (setsockopt (fd, SOL_SOCKET, SO_REUSEADDR, &i, sizeof (i)) == -1)
@@ -149,6 +150,15 @@ EIBNetIPSocket::stop(bool err)
     {
       io_recv.stop();
       io_send.stop();
+      // Best effort, so that e.g. DISCONNECT_REQUESTs sent on shutdown are not lost.
+      while (!send_q.empty ())
+        {
+          const struct _EIBNetIP_Send s = send_q.get ();
+          CArray p = s.data.ToPacket ();
+          t->TracePacket (0, "Send", p);
+          sendto (fd, p.data(), p.size(), 0,
+                  (const struct sockaddr *) &s.addr, sizeof (s.addr));
+        }
       if (multicast)
         setsockopt (fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, &maddr,
                     sizeof (maddr));
@@ -292,7 +302,7 @@ EIBNetIPSocket::io_recv_cb (ev::io &, int)
         {
           t->TracePacket (0, "Recv", i, buf);
           EIBNetIPPacket *p =
-            EIBNetIPPacket::fromPacket (CArray (buf, i), r);
+            EIBNetIPPacket::fromPacket (CArray (buf, i), r, IPV4_UDP);
           if (p)
             on_recv(p);
           else

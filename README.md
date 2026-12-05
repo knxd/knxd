@@ -203,11 +203,10 @@ please also see: [eibd(war bcusdk) Fork -> knxd](http://knx-user-forum.de/forum/
 
 ## Building
 
-Run these steps as normal user, not as root.
+Run these steps as normal user, not as root:
 
-On Debian/Ubuntu:
-
-    sudo apt-get install git
+    sudo apt-get install git build-essential
+    sudo adduser --system knxd
 
     # get the source code
     git clone -b debian https://github.com/knxd/knxd.git
@@ -229,22 +228,20 @@ filing an issue:
 
 * Verify that your system is 100% up-to-date.
 
-* Verify that you did not pin any packages, either via ``aptitude`` or
-  ``/etc/apt/preferences``.
+* Verify that you did not pin any packages.
 
-* Otherwise, installing the file ``knxd-build-deps_*.deb`` with ``dpkg``
-  and resolving its dependencies via ``aptitude -f install`` should fix
-  whatever happens to be wrong with your system. Remove the build-deps
-  package *without* auto-removing the ``-dev`` packages it depends on, then
-  try again.
+* Installing the file ``knxd-build-deps_*.deb`` with ``dpkg`` and resolving
+  its dependencies via ``apt -f install`` should fix whatever happens to be
+  wrong with your system. Remove the build-deps package *without*
+  auto-removing the ``-dev`` packages it depends on, then try again.
+
+* Alternately, use ``aptitude`` to resolve conflicts manually.
+  Be sure to turn off auto-fixing (Options > Dependency Handling),
+  as it tends to make things worse when you have a pre-existing
+  inconsistency.
 
 * If that doesn't work either, open an issue. Add the log from the
   previous step.
-
-Instructions for other flavors of Linux distributions should be in the
-corresponding branches. Additions welcome.
-
-On MacOS or Windows, please use a Linux VM.
 
 If you would like to submit patches for Mac OSX or Windows, go ahead
 and create a pull request, but please be prepared to maintain your code.

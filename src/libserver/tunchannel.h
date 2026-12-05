@@ -27,9 +27,22 @@
 #ifndef TUNCHANNEL_H
 #define TUNCHANNEL_H
 
+#include <functional>
+
 #include "eibnetip.h"
 #include "link.h"
 #include "router.h"
+
+enum ConnType
+{
+  CT_NONE = 0,
+  CT_STANDARD,
+  CT_BUSMONITOR,
+  CT_CONFIG,
+};
+
+/* add formatter for fmt >= 10.0.0 */
+inline int format_as(ConnType t) { return t; }
 
 class TunChannel;
 using TunChannelPtr = std::shared_ptr<TunChannel>;
@@ -37,30 +50,36 @@ using TunChannelPtr = std::shared_ptr<TunChannel>;
 class TunService;
 using TunServicePtr = std::shared_ptr<TunService>;
 
-class TcpTunConn;
-using TcpTunConnPtr = std::shared_ptr<TcpTunConn>;
-
-class TunChannel
+/** One tunnelling channel. Subclasses implement the transport (UDP or TCP). */
+class TunChannel : public std::enable_shared_from_this<TunChannel>
 {
 public:
-  TunChannel(const TcpTunConnPtr& connection, uint8_t channelID);
+  TunChannel(const TracePtr& parent, uint8_t channelID);
   virtual ~TunChannel();
 
   void setService(const TunServicePtr& service);
 
   bool setupChannel();
   void start();
-  void stop(bool err);
+  virtual void stop(bool err);
 
-  void sendTunnelRequest(const CArray& cemi);
-  void sendConfigRequest(const CArray& cemi);
-
-  // handle various packets from the connection
-  void receiveTunnelRequest(EIBnet_TunnelRequest &r1);
-  void receiveConfigRequest(EIBnet_ConfigRequest &r1);
+  /** With notify, call service->sent() once the request is delivered. */
+  virtual void sendTunnelRequest(const CArray& cemi, bool notify = false) = 0;
+  virtual void sendConfigRequest(const CArray& cemi) = 0;
+  /** The router stopped the service's link. */
+  virtual void linkStopped(bool err) = 0;
+  /** Delivery is only confirmed by the client's ACK, so the link needs a queue. */
+  virtual bool confirmsLate() const
+  {
+    return false;
+  }
+  /** The owner unregisters the service's link later, not the service itself. */
+  virtual bool unregistersLinkLater() const
+  {
+    return false;
+  }
 
   TracePtr t;
-  std::weak_ptr<TcpTunConn> connection;
   TunServicePtr service;
   uint8_t channelID;
 
@@ -68,12 +87,14 @@ public:
   uint8_t sno = 0;
   // Receiving sequence counter
   uint8_t rno = 0;
+
+  bool closing = false;
 };
 
 class TunService
 {
 public:
-  TunService(const std::shared_ptr<TunChannel>& channel);
+  TunService(const std::shared_ptr<TunChannel>& channel, ConnType type);
   virtual ~TunService();
 
   virtual bool setupService() = 0;
@@ -83,8 +104,12 @@ public:
   virtual ErrorCode handleTunnelRequest(EIBnet_TunnelRequest& r1);
   virtual ErrorCode handleConfigRequest(EIBnet_ConfigRequest &r1);
 
+  /** A request sent with notify was delivered. */
+  virtual void sent() {}
+
   TracePtr t;
   std::weak_ptr<TunChannel> channel;
+  const ConnType type;
 };
 
 class TunServiceLinkLayer : public SubDriver, public TunService
@@ -104,17 +129,14 @@ public:
   bool setup() override;
 
   void send_L_Data(LDataPtr l) override;
+  void sent() override;
 
   bool allocAddress();
   void freeAddress();
 
-  bool hasAddress(eibaddr_t a) const override
-  {
-    return knxaddr && knxaddr == a;
-  }
-
   Router& router;
   eibaddr_t knxaddr = 0;
+  bool is_stopped = false;
 };
 
 class TunServiceBusMonitor : public TunService, public L_Busmonitor_CallBack
@@ -145,6 +167,15 @@ public:
 
   ErrorCode handleConfigRequest(EIBnet_ConfigRequest &r1) override;
 };
+
+/**
+ * Evaluate the CRI of a CONNECTION_REQUEST and open the channel; fills in
+ * status, channel and CRD of r2. newChannel returns nullptr if no ID is free.
+ */
+void handleConnectRequest(const EIBnet_ConnectRequest& r1, EIBnet_ConnectResponse& r2,
+                          const std::function<TunChannelPtr()>& newChannel,
+                          const std::function<void(const TunChannelPtr&)>& addChannel,
+                          const ServerPtr& server, IniSectionPtr& cfg, const TracePtr& t);
 
 #endif
 

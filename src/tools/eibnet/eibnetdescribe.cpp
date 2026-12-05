@@ -126,7 +126,7 @@ main (int ac, char *ag[])
   if (!GetSourceAddress (TracePtr(new Trace(t,a)), &caddr, &saddr))
     die ("No route found");
   saddr.sin_port = htons (sport);
-  sock = new EIBNetIPSocket (saddr, 0, TracePtr(new Trace(t,a)));
+  sock = new EIBNetIPSocket (saddr, TracePtr(new Trace(t,a)));
   sock->sendaddr = caddr;
   sock->recvaddr = caddr;
 
@@ -138,7 +138,7 @@ main (int ac, char *ag[])
   req.caddr = saddr;
   sock->on_read.set<recv_me>();
 
-  sock->Send (req.ToPacket ());
+  sock->Send (req.ToPacket (IPV4_UDP));
   ev_run (EV_DEFAULT_ 0);
 
   return 0;
