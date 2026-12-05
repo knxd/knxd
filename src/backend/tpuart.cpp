@@ -215,17 +215,21 @@ TPUARTwrap::send_again()
         }
 
       CArray w;
-      unsigned i;
+      unsigned i, last = 0;
       unsigned z = out.size();
 
-      w.resize (z * 2);
+      w.reserve (z * 2 + z / 64);
       for (i = 0; i < z; i++)
         {
-          w[2 * i] = 0x80 | (i & 0x3f);
-          w[2 * i + 1] = out[i];
+          // The control byte holds six index bits. U_L_DataOffset.req sets
+          // the upper three; they are reset when a new frame starts.
+          if (data_offset && i && !(i & 0x3f))
+            w.push_back (0x08 | (i >> 6));
+          last = w.size();
+          w.push_back (0x80 | (i & 0x3f));
+          w.push_back (out[i]);
         }
-      z = (z - 1) * 2;
-      w[z] = (w[z] & 0x3f) | 0x40;
+      w[last] = (w[last] & 0x3f) | 0x40;
       LowLevelFilter::send_Data(w);
       sendtimer.start(2,0);
 

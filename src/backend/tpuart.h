@@ -96,6 +96,8 @@ protected:
   bool skip_char = false;
   bool monitor = false;
   eibaddr_t my_addr = 0;
+  /** the chip takes U_L_DataOffset.req, so frames may exceed 64 octets */
+  bool data_offset = false;
 
   enum TSTATE state = T_new;
   virtual void setstate(enum TSTATE new_state);

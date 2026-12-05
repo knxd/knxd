@@ -25,7 +25,10 @@
 class NCN5120wrap : public TPUARTwrap
 {
 public:
-  NCN5120wrap (LowLevelIface* parent, IniSectionPtr& s, LowLevelDriver* i = nullptr) : TPUARTwrap(parent,s,i) {}
+  NCN5120wrap (LowLevelIface* parent, IniSectionPtr& s, LowLevelDriver* i = nullptr) : TPUARTwrap(parent,s,i)
+  {
+    data_offset = true;
+  }
   virtual ~NCN5120wrap() = default;
 
 protected:
