@@ -347,7 +347,11 @@ main ()
 
   while ((!seen || lastpos <1) && difftime(time(NULL), tstart) < timeout)
     {
-      len = EIB_Cache_LastUpdates2 (con, lastpos, timeout, sizeof (buf), buf, &lastpos);
+      /* The protocol has one byte for the wait, so wait at most 255 s per call
+         instead of letting a longer timeout wrap (300 became 44). */
+      int left = timeout - (int) difftime (time (NULL), tstart);
+      len = EIB_Cache_LastUpdates2 (con, lastpos, left > 255 ? 255 : left,
+                                    sizeof (buf), buf, &lastpos);
       if (len == -1)
         cgidie ("Read failed");
 
