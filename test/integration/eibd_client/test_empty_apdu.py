@@ -3,7 +3,7 @@
 A client message of type EIB_APDU_PACKET (0x0025) with no data reaches
 T_Data_*_PDU::ToPacket() through the open sockets; when the APDU is empty
 that function starts with `assert (tsdu.size() > 0)`. A default build keeps
-assertions enabled, so one empty packet aborts the daemon with SIGABRT.
+assertions enabled, so one empty packet used to abort the daemon with SIGABRT.
 Reported as "Anyone on the network can stop the daemon with one message",
 fault A: the shipped systemd/knxd.socket listens on TCP 6720 on every
 interface, so any machine on the network can reach this port.
@@ -11,11 +11,10 @@ interface, so any machine on the network can reach this port.
 Affected sockets, per the report: broadcast (0x0023, tpdu.cpp:108),
 individual (0x0021, tpdu.cpp:224), group (0x0022, tpdu.cpp:166) and a
 group packet with an address and no APDU (0x0027). The connection socket
-(0x0020) and the TPDU socket (0x0024, which requires the message to carry
-an address) are not affected.
+(0x0020) is not affected.
 
-These tests pin the fault: the empty-APDU tests are marked `deviation` and
-require the daemon to die, until the asserts are turned into error returns.
+The client handlers now reject an APDU that is empty or longer than 255 bytes
+like a message of the wrong type; these tests require the daemon to survive.
 """
 
 from __future__ import annotations
@@ -45,9 +44,8 @@ if TYPE_CHECKING:
     from ..conftest import Processes
     from .conftest import EibdServer
 
-# How long to wait for a reply, and how long for the daemon to die, in seconds.
+# How long to wait for a reply, in seconds.
 WAIT = 3.0
-DIE_WAIT = 10.0
 
 # The report's messages: a T_GROUP socket for 1/2/3 with the write-only flag set,
 # an empty data packet, and the same packet with a valid one-byte APDU.
@@ -63,16 +61,12 @@ AFFECTED_SOCKETS = [
     pytest.param(open_socket(EIB_OPEN_T_INDIVIDUAL, write_only=True), id="individual"),
 ]
 
-# SIGABRT: the exit status of a daemon killed by a failed assert.
-ABORT_CODES = {-6, 134}
-
 
 async def open_and_send(port: int, open_message: bytes, data_message: bytes) -> None:
     """Open a connection on the eibd client port and send one data message.
 
     Fails if knxd closes the connection while opening the socket; a data reply
-    is not expected for any message used here (a group write is not answered,
-    and the empty packet kills the daemon), so the rest is checked by the caller
+    is not expected for any message used here, so the rest is checked by the caller
     through the process status.
     """
     stream: SocketStream = await anyio.connect_tcp("127.0.0.1", port)
@@ -84,7 +78,7 @@ async def open_and_send(port: int, open_message: bytes, data_message: bytes) -> 
             except (anyio.EndOfStream, anyio.BrokenResourceError, ConnectionResetError):
                 raise AssertionError("knxd closed the connection while opening the socket") from None
         await stream.send(data_message)
-        # Give knxd time to react; a reply is not expected, so just drain.
+        # Give knxd time to react; the connection may be closed, so just drain.
         with (
             anyio.move_on_after(WAIT),
             contextlib.suppress(anyio.EndOfStream, anyio.BrokenResourceError, ConnectionResetError),
@@ -102,13 +96,6 @@ async def knxd_alive(procs: Processes) -> bool:
     return proc.returncode is None
 
 
-async def wait_for_exit(procs: Processes) -> int:
-    """Wait for knxd to exit and return its exit status."""
-    proc = procs.process("knxd")
-    with anyio.fail_after(DIE_WAIT):
-        return await proc.wait()
-
-
 async def test_group_write_with_data_keeps_the_daemon_running(eibd_server: EibdServer) -> None:
     # The control case: an ordinary APDU packet does not stop the daemon.
     # knxd does not answer a group write on a write-only socket, so the
@@ -118,33 +105,29 @@ async def test_group_write_with_data_keeps_the_daemon_running(eibd_server: EibdS
     assert await knxd_alive(procs), "knxd died on a valid APDU packet"
 
 
-@pytest.mark.deviation
-async def test_empty_apdu_on_a_group_socket_stops_the_daemon(eibd_server: EibdServer) -> None:
-    # One empty APDU packet on an open group socket aborts knxd (SIGABRT in
-    # T_Data_Group_PDU::ToPacket, tpdu.cpp:166). Fault A of the report.
+async def test_empty_apdu_on_a_group_socket_keeps_the_daemon_running(eibd_server: EibdServer) -> None:
+    # One empty APDU packet on an open group socket used to abort knxd (SIGABRT
+    # in T_Data_Group_PDU::ToPacket). Fault A of the report.
     port, procs = eibd_server
     await open_and_send(port, OPEN_GROUP, EMPTY_APDU)
-    assert await wait_for_exit(procs) in ABORT_CODES, "knxd survived an empty APDU packet"
+    assert await knxd_alive(procs), "knxd died on an empty APDU packet"
 
 
-@pytest.mark.deviation
 @pytest.mark.parametrize("open_message", AFFECTED_SOCKETS)
-async def test_empty_apdu_on_open_sockets_stops_the_daemon(eibd_server: EibdServer, open_message: bytes) -> None:
-    # The same fault through the sockets the report lists: broadcast (0x0023,
-    # tpdu.cpp:108) and individual (0x0021, tpdu.cpp:224) die in their
-    # T_Data_*_PDU::ToPacket assert like the group socket does.
+async def test_empty_apdu_on_open_sockets_keeps_knxd_running(eibd_server: EibdServer, open_message: bytes) -> None:
+    # The same fault through the sockets the report lists: broadcast (0x0023)
+    # and individual (0x0021).
     port, procs = eibd_server
     await open_and_send(port, open_message, EMPTY_APDU)
-    assert await wait_for_exit(procs) in ABORT_CODES, "knxd survived an empty APDU packet"
+    assert await knxd_alive(procs), "knxd died on an empty APDU packet"
 
 
-@pytest.mark.deviation
-async def test_group_packet_without_an_apdu_stops_the_daemon(eibd_server: EibdServer) -> None:
-    # A group packet (0x0027) with an address and no APDU aborts knxd the same
-    # way, through A_GroupSocket::recv_Data -> GroupSocket::recv_Data.
+async def test_group_packet_without_an_apdu_keeps_the_daemon_running(eibd_server: EibdServer) -> None:
+    # A group packet (0x0027) with an address and no APDU used to abort knxd the
+    # same way, through A_GroupSocket::recv_Data -> GroupSocket::recv_Data.
     port, procs = eibd_server
     await open_and_send(port, OPEN_GROUP_SOCKET, message(EIB_GROUP_PACKET, b"\x0a\x03"))
-    assert await wait_for_exit(procs) in ABORT_CODES, "knxd survived a group packet without an APDU"
+    assert await knxd_alive(procs), "knxd died on a group packet without an APDU"
 
 
 async def test_empty_apdu_without_a_socket_is_rejected(eibd_server: EibdServer) -> None:

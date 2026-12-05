@@ -37,7 +37,7 @@ Status of the test suite:
 | Group-cache expiry | | Planned |
 | KNXnet/IP routing | | Planned |
 | KNXnet/IP tunnelling over UDP (`ets_router`), TCP (`tcptunsrv`) and Unix sockets (`unixtunsrv`) | `integration/tunnelling/` | Covered |
-| eibd client protocol (TCP `knxd_tcp` server): empty and malformed client messages | `integration/eibd_client/` | Covered (known DoS faults pinned as `deviation`) |
+| eibd client protocol (TCP `knxd_tcp` server): empty and malformed client messages | `integration/eibd_client/` | Covered |
 | knxd client wire protocol (C client library, `knxtool`) | | Planned |
 | CGI read/write invocation and responses | | Planned |
 | Process lifecycle | | Planned |
@@ -81,10 +81,7 @@ retransmission, 2 s heartbeat).
 protocol of the C client library, default port 6720) with a `dummy:` backend.
 `eibd_wire.py` builds that protocol's messages; it shares no code with knxd.
 `test_empty_apdu.py` sends the empty and truncated client messages from the
-denial-of-service report and requires the daemon to survive them. The faults
-it pins are marked `deviation`: until the asserts in `src/libserver/tpdu.cpp`
-are turned into error returns, those tests document that one empty APDU packet
-aborts the daemon.
+denial-of-service report and requires the daemon to survive them.
 
 ### Code coverage
 
