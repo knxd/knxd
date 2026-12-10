@@ -6,7 +6,6 @@ import pytest
 
 from knxnet_wire import (
     E_NO_ERROR,
-    E_NO_MORE_CONNECTIONS,
     TUNNEL_BUSMONITOR,
     TUNNEL_LINKLAYER,
     management_cri,
@@ -16,28 +15,16 @@ from server_config import FIRST_ADDRESS, NewEndpoint, Server, StartServer
 from tunnel_session import Session, connect
 
 
-async def test_busmonitor_connect_over_streams_has_no_address(
-    start_server: StartServer, new_endpoint: NewEndpoint, stream_transport: str
+async def test_busmonitor_connect_has_no_address(
+    start_server: StartServer, new_endpoint: NewEndpoint, transport: str
 ) -> None:
     server = await start_server(addresses=1)
-    response = await connect(await new_endpoint(server, stream_transport), tunnel_cri(TUNNEL_BUSMONITOR))
+    response = await connect(await new_endpoint(server, transport), tunnel_cri(TUNNEL_BUSMONITOR))
     assert response.status == E_NO_ERROR
     assert response.crd == bytes([0x04, 0x00, 0x00])
     # No address was used up.
-    again = await connect(await new_endpoint(server, stream_transport), tunnel_cri(TUNNEL_LINKLAYER))
-    assert again.status == E_NO_ERROR
-
-
-@pytest.mark.deviation
-async def test_udp_busmonitor_connect_takes_a_client_address(
-    start_server: StartServer, new_endpoint: NewEndpoint
-) -> None:
-    server = await start_server(addresses=1)
-    response = await connect(await new_endpoint(server, "udp"), tunnel_cri(TUNNEL_BUSMONITOR))
-    assert response.status == E_NO_ERROR
-    assert response.address == FIRST_ADDRESS
-    again = await connect(await new_endpoint(server, "udp"), tunnel_cri(TUNNEL_LINKLAYER))
-    assert again.status == E_NO_MORE_CONNECTIONS
+    again = await connect(await new_endpoint(server, transport), tunnel_cri(TUNNEL_LINKLAYER))
+    assert (again.status, again.address) == (E_NO_ERROR, FIRST_ADDRESS)
 
 
 @pytest.mark.deviation

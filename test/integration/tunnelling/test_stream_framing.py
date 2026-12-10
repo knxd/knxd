@@ -80,8 +80,9 @@ async def test_unparseable_known_service_is_ignored(
         bytes([6, 0x11, 2, 7, 0, 10, 1, 0, 0, 0]),  # protocol version 1.1
         bytes([5, 0x10, 2, 7, 0, 10, 1, 0, 0, 0]),  # header length 5
         bytes([6, 0x10, 9, 0x99, 0, 4]),  # total length shorter than the header
+        bytes([6, 0x10, 9, 0x99, 0, 0]),  # total length 0
     ],
-    ids=["version", "header-size", "short-length"],
+    ids=["version", "header-size", "short-length", "zero-length"],
 )
 async def test_malformed_header_closes_the_connection(
     knxd_server: Server, new_endpoint: NewEndpoint, stream_transport: str, header: bytes

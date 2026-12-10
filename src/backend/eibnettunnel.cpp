@@ -165,7 +165,7 @@ EIBNetIPTunnel::start()
 
   {
     EIBnet_ConnectRequest creq = get_creq();
-    EIBNetIPPacket p = creq.ToPacket ();
+    EIBNetIPPacket p = creq.ToPacket (IPV4_UDP);
     sock->sendaddr = caddr;
     sock->Send (p);
   }
@@ -222,7 +222,7 @@ EIBNetIPTunnel::read_cb (EIBNetIPPacket *p1)
               // EIBnet_ConnectRequest creq = get_creq();
               // creq.CRI[1] = 0x02;
 
-              // EIBNetIPPacket p = creq.ToPacket ();
+              // EIBNetIPPacket p = creq.ToPacket (IPV4_UDP);
               // TRACEPRINTF (t, 1, "Connectretry");
               // sock->Send (p, caddr);
               // conntimeout.start(10,0);
@@ -291,7 +291,7 @@ EIBNetIPTunnel::read_cb (EIBNetIPPacket *p1)
           tresp.channel = channel;
           tresp.seqno = treq.seqno;
 
-          EIBNetIPPacket p = tresp.ToPacket ();
+          EIBNetIPPacket p = tresp.ToPacket (IPV4_UDP);
           sock->Send (p, daddr);
           sock->recvall = 0;
           break;
@@ -314,7 +314,7 @@ EIBNetIPTunnel::read_cb (EIBNetIPPacket *p1)
       tresp.channel = channel;
       tresp.seqno = treq.seqno;
 
-      EIBNetIPPacket p = tresp.ToPacket ();
+      EIBNetIPPacket p = tresp.ToPacket (IPV4_UDP);
       sock->Send (p, daddr);
 
       //Confirmation
@@ -452,7 +452,7 @@ EIBNetIPTunnel::read_cb (EIBNetIPPacket *p1)
       dresp.channel = channel;
       dresp.status = 0;
 
-      EIBNetIPPacket p = dresp.ToPacket ();
+      EIBNetIPPacket p = dresp.ToPacket (IPV4_UDP);
       t->TracePacket (1, "SendDis", p.data);
       sock->Send (p, caddr);
       sock->recvall = 0;
@@ -516,7 +516,7 @@ void EIBNetIPTunnel::sendtrigger_cb(ev::async &, int)
   treq.seqno = sno;
   treq.CEMI = out;
 
-  EIBNetIPPacket p = treq.ToPacket ();
+  EIBNetIPPacket p = treq.ToPacket (IPV4_UDP);
   t->TracePacket (1, "SendTunnel", p.data);
   sock->Send (p, daddr);
   mod = 2;
@@ -534,7 +534,7 @@ void EIBNetIPTunnel::conntimeout_cb(ev::timer &, int)
           csreq.caddr = saddr;
           csreq.channel = channel;
 
-          EIBNetIPPacket p = csreq.ToPacket ();
+          EIBNetIPPacket p = csreq.ToPacket (IPV4_UDP);
           TRACEPRINTF (t, 1, "Heartbeat");
           sock->Send (p, caddr);
           heartbeat++;
@@ -557,7 +557,7 @@ void EIBNetIPTunnel::conntimeout_cb(ev::timer &, int)
       // ((connect_busmonitor && support_busmonitor) ? 0x80 : 0x02);
 
       // TRACEPRINTF (t, 1, "Connectretry");
-      // EIBNetIPPacket p = creq.ToPacket ();
+      // EIBNetIPPacket p = creq.ToPacket (IPV4_UDP);
       // sock->Send (p, caddr);
       // conntimeout.start(10,0);
     }
@@ -575,7 +575,7 @@ EIBNetIPTunnel::restart(bool graceful_stop)
 
   if (channel != -1)
     {
-      EIBNetIPPacket p = dreq.ToPacket ();
+      EIBNetIPPacket p = dreq.ToPacket (IPV4_UDP);
       sock->Send (p, caddr);
     }
   sock->recvall = 0;

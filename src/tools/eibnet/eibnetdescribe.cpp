@@ -138,7 +138,7 @@ main (int ac, char *ag[])
   req.caddr = saddr;
   sock->on_read.set<recv_me>();
 
-  sock->Send (req.ToPacket ());
+  sock->Send (req.ToPacket (IPV4_UDP));
   ev_run (EV_DEFAULT_ 0);
 
   return 0;

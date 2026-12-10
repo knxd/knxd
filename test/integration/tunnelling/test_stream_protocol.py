@@ -6,15 +6,12 @@ counter is not checked. Several channels share one connection.
 
 from __future__ import annotations
 
-import pytest
-
 from knxnet_wire import (
     DEVICE_CONFIGURATION_ACK,
-    E_CONNECTION_ID,
     E_NO_ERROR,
     L_DATA_CON,
     L_DATA_IND,
-    TUNNELLING_ACK,
+    TUNNEL_BUSMONITOR,
     TUNNELLING_REQUEST,
     Frame,
     config_request,
@@ -70,19 +67,15 @@ async def test_acks_from_the_client_are_ignored(
     assert await session.connection_state() == E_NO_ERROR
 
 
-@pytest.mark.deviation
-async def test_request_on_an_unknown_channel_is_answered_with_an_ack(
+async def test_request_on_an_unknown_channel_is_ignored(
     knxd_server: Server, new_endpoint: NewEndpoint, stream_transport: str
 ) -> None:
-    # 03_08_04 2.6.2 says no ACK is sent on TCP, and 3.5 says traffic on an unknown channel is ignored.
     endpoint = await stream(knxd_server, new_endpoint, stream_transport)
+    session = await Session.connect(endpoint)
     await endpoint.send(tunnel_request(77, 0, REQUEST))
-    ack = parse_sequenced(await endpoint.request_next(), TUNNELLING_ACK)
-    assert (ack.channel, ack.status) == (0, E_CONNECTION_ID)  # the channel field is 0, not 77
     await endpoint.send(config_request(77, 0, PROP_READ))
-    reply = await endpoint.request_next()
-    assert reply.service == DEVICE_CONFIGURATION_ACK
-    assert reply.body == bytes([4, 0, 0, E_CONNECTION_ID])
+    await endpoint.expect_silence()
+    assert await session.connection_state() == E_NO_ERROR
 
 
 async def test_refused_requests_are_dropped_silently(
@@ -91,10 +84,12 @@ async def test_refused_requests_are_dropped_silently(
     endpoint = await stream(knxd_server, new_endpoint, stream_transport)
     tunnel = await Session.connect(endpoint)
     management = await Session.connect(endpoint, None)
+    busmonitor = await Session.connect(endpoint, TUNNEL_BUSMONITOR)
     await endpoint.send(tunnel_request(tunnel.channel, 0, bytes([0x11, 0x00])))  # unparseable cEMI
     await endpoint.send(tunnel_request(tunnel.channel, 0, group_write_cemi(L_DATA_CON, 5)))  # wrong message code
     await endpoint.send(config_request(tunnel.channel, 0, PROP_READ))  # management request on a tunnel
     await endpoint.send(tunnel_request(management.channel, 0, REQUEST))  # tunnel request on a management channel
+    await endpoint.send(tunnel_request(busmonitor.channel, 0, REQUEST))  # tunnel request on a busmonitor channel
     await endpoint.expect_silence()
     assert await tunnel.connection_state() == E_NO_ERROR
 

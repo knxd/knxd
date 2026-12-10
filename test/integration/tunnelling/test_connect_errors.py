@@ -17,6 +17,7 @@ from knxnet_wire import (
     connect_request,
     extended_tunnel_cri,
     hpai,
+    management_cri,
     parse_connect_response,
     tunnel_cri,
 )
@@ -32,24 +33,27 @@ async def test_unsupported_layer_is_refused(
     assert response.status == E_TUNNELLING_LAYER
 
 
-async def test_refused_layer_does_not_use_up_an_address_on_streams(
-    start_server: StartServer, new_endpoint: NewEndpoint, stream_transport: str
+async def test_refused_layer_does_not_use_up_an_address(
+    start_server: StartServer, new_endpoint: NewEndpoint, transport: str
 ) -> None:
     server = await start_server(addresses=1)
-    endpoint = await new_endpoint(server, stream_transport)
+    endpoint = await new_endpoint(server, transport)
     for _ in range(3):
         assert (await connect(endpoint, tunnel_cri(TUNNEL_RAW))).status == E_TUNNELLING_LAYER
     assert (await connect(endpoint, tunnel_cri(TUNNEL_LINKLAYER))).status == E_NO_ERROR
 
 
-@pytest.mark.deviation
-async def test_udp_refused_layer_leaks_the_client_address(start_server: StartServer, new_endpoint: NewEndpoint) -> None:
-    # The UDP server takes an address before it looks at the layer and never gives it back.
-    server = await start_server(addresses=2)
+async def test_udp_connect_without_a_free_channel_is_refused_and_keeps_the_address(
+    start_server: StartServer, new_endpoint: NewEndpoint
+) -> None:
+    server = await start_server(addresses=1)
     endpoint = await new_endpoint(server, "udp")
-    assert (await connect(endpoint, tunnel_cri(TUNNEL_RAW))).status == E_TUNNELLING_LAYER
-    assert (await connect(endpoint, tunnel_cri(TUNNEL_RAW))).status == E_TUNNELLING_LAYER
+    channels = [await Session.connect(endpoint, None) for _ in range(255)]
+    assert (await connect(endpoint, management_cri())).status == E_NO_MORE_CONNECTIONS
     assert (await connect(endpoint, tunnel_cri(TUNNEL_LINKLAYER))).status == E_NO_MORE_CONNECTIONS
+    assert await channels[0].disconnect() == E_NO_ERROR
+    response = await connect(endpoint, tunnel_cri(TUNNEL_LINKLAYER))
+    assert (response.status, response.address) == (E_NO_ERROR, FIRST_ADDRESS)
 
 
 @pytest.mark.deviation

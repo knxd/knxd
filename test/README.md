@@ -4,10 +4,10 @@ This suite contains **integration tests only**. Each scenario starts a real
 `knxd` and checks its observable behaviour from outside, over its sockets.
 
 Tests marked `@pytest.mark.deviation` pin behaviour that differs from the KNX
-specification or is a known bug (for example the address leak after a refused
-UDP connect). When such a bug is fixed, update the test and drop the marker.
-Run only those tests with `-m deviation`, or leave them out with
-`-m "not deviation"`.
+specification or is a known bug (for example that several busmonitor
+connections are accepted at once). When such a bug is fixed, update the
+test and drop the marker. Run only those tests with `-m deviation`, or leave
+them out with `-m "not deviation"`.
 
 ## Layout
 
@@ -37,6 +37,7 @@ Status of the test suite:
 | Group-cache expiry | | Planned |
 | KNXnet/IP routing | | Planned |
 | KNXnet/IP tunnelling over UDP (`ets_router`), TCP (`tcptunsrv`) and Unix sockets (`unixtunsrv`) | `integration/tunnelling/` | Covered |
+| eibd client protocol (TCP `knxd_tcp` server): empty and malformed client messages | `integration/eibd_client/` | Covered (known DoS faults pinned as `deviation`) |
 | knxd client wire protocol (C client library, `knxtool`) | | Planned |
 | CGI read/write invocation and responses | | Planned |
 | Process lifecycle | | Planned |
@@ -62,15 +63,28 @@ difference: UDP has ACKs and sequence counters, TCP and Unix do not.
 | File | Covers |
 |------|--------|
 | `test_connect.py`, `test_connect_busmon_mgmt.py`, `test_connect_errors.py` | CONNECT_REQUEST: addresses, data endpoint, refusals, busmonitor and management channels |
-| `test_lifecycle.py` | CONNECTIONSTATE, DISCONNECT, heartbeat timeout, address release |
+| `test_lifecycle.py` | CONNECTIONSTATE, DISCONNECT, heartbeat timeout, shutdown, address release |
 | `test_data_exchange.py` | telegrams between tunnels, L_Data.con, busmonitor |
 | `test_management.py` | M_PropRead on management connections |
 | `test_discovery.py` | SEARCH and DESCRIPTION; tests with discovery enabled are marked `multicast` |
 | `test_udp_sequencing.py`, `test_udp_retransmission.py`, `test_udp_refusals.py` | UDP sequence counters, ACKs, retransmission, refusals in ACK status |
 | `test_stream_protocol.py`, `test_stream_framing.py` | TCP/Unix: no ACKs, stream framing, malformed headers |
 | `test_concurrency.py` | many clients on all three servers sending at once: delivery, order, L_Data.con |
+| `test_reply_address.py` | a KNXnet/IP reply address that cannot be served must not stop the daemon (known DoS fault pinned as `deviation`) |
 
-The suite waits for real protocol timeouts (1 s retransmission, 2 s heartbeat).
+The suite waits for real protocol timeouts (1 s tunnelling and 10 s management
+retransmission, 2 s heartbeat).
+
+### eibd client tests
+
+`integration/eibd_client/` talks to the TCP `knxd_tcp` server (the eibd client
+protocol of the C client library, default port 6720) with a `dummy:` backend.
+`eibd_wire.py` builds that protocol's messages; it shares no code with knxd.
+`test_empty_apdu.py` sends the empty and truncated client messages from the
+denial-of-service report and requires the daemon to survive them. The faults
+it pins are marked `deviation`: until the asserts in `src/libserver/tpdu.cpp`
+are turned into error returns, those tests document that one empty APDU packet
+aborts the daemon.
 
 ### Code coverage
 

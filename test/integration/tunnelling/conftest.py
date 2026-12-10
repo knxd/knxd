@@ -26,14 +26,6 @@ if TYPE_CHECKING:
     from ..conftest import Processes
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line(
-        "markers",
-        "deviation: pins current behaviour that deviates from the KNX specification or is a known bug; "
-        "expect these tests to change when the behaviour is fixed",
-    )
-
-
 @pytest.fixture
 def start_server(procs: Processes, tmp_path: Path, tool: Callable[[str], str]) -> StartServer:
     """Return a function that starts a knxd and waits until all its servers answer."""

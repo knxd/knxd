@@ -6,6 +6,7 @@ import time
 from typing import TYPE_CHECKING
 
 import anyio
+import pytest
 
 from knxnet_transport import StreamEndpoint, UdpEndpoint
 from knxnet_wire import (
@@ -13,16 +14,20 @@ from knxnet_wire import (
     DISCONNECT_REQUEST,
     E_CONNECTION_ID,
     E_NO_ERROR,
+    TUNNEL_BUSMONITOR,
     TUNNEL_LINKLAYER,
     channel_request,
     hpai,
     parse_hpai,
     tunnel_cri,
 )
+from server_config import PROP_READ
 from tunnel_session import Session, connect
 
 if TYPE_CHECKING:
     from server_config import NewEndpoint, Server, StartServer
+
+    from ..conftest import Processes
 
 HEARTBEAT = 2  # seconds; the server default is 120
 
@@ -53,6 +58,33 @@ async def test_disconnect_closes_the_channel(knxd_server: Server, new_endpoint: 
     assert await session.disconnect() == E_NO_ERROR
     assert await session.connection_state() == E_CONNECTION_ID
     assert await session.disconnect() == E_CONNECTION_ID
+
+
+@pytest.mark.parametrize("layer", [TUNNEL_BUSMONITOR, None], ids=["busmonitor", "management"])
+async def test_disconnect_closes_a_busmonitor_or_management_channel(
+    knxd_server: Server, new_endpoint: NewEndpoint, transport: str, layer: int | None
+) -> None:
+    endpoint = await new_endpoint(knxd_server, transport)
+    session = await Session.connect(endpoint, layer)
+    assert await session.disconnect() == E_NO_ERROR
+    assert await session.connection_state() == E_CONNECTION_ID
+    assert (await Session.connect(endpoint, layer)).channel  # the server still accepts new ones
+
+
+@pytest.mark.parametrize(
+    "layer", [TUNNEL_LINKLAYER, TUNNEL_BUSMONITOR, None], ids=["linklayer", "busmonitor", "management"]
+)
+async def test_shutdown_sends_a_disconnect_request(
+    knxd_server: Server, new_endpoint: NewEndpoint, transport: str, layer: int | None, procs: Processes
+) -> None:
+    endpoint = await new_endpoint(knxd_server, transport)
+    session = await Session.connect(endpoint, layer)
+    await procs.stop_all()
+    request = await endpoint.request_next()
+    assert request.service == DISCONNECT_REQUEST
+    assert request.body[0] == session.channel
+    if isinstance(endpoint, StreamEndpoint):
+        assert await endpoint.closed_by_peer()
 
 
 async def test_disconnect_of_an_unknown_channel_is_refused(
@@ -131,6 +163,19 @@ async def test_connectionstate_requests_keep_a_connection_alive(
     while time.monotonic() < deadline:
         await anyio.sleep(0.5)
         assert await session.connection_state() == E_NO_ERROR
+
+
+async def test_management_requests_keep_a_connection_alive(
+    start_server: StartServer, new_endpoint: NewEndpoint, transport: str
+) -> None:
+    server = await start_server(heartbeat=HEARTBEAT)
+    session = await Session.connect(await new_endpoint(server, transport), None)
+    deadline = time.monotonic() + 2 * HEARTBEAT + 1
+    while time.monotonic() < deadline:
+        await anyio.sleep(0.5)
+        await session.send_cemi(PROP_READ)
+        assert await session.next_cemi() is not None, "channel closed"
+    assert await session.connection_state() == E_NO_ERROR
 
 
 async def test_closing_a_stream_connection_releases_its_address(

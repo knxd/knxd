@@ -30,15 +30,34 @@
 #include "eibnetip.h"
 #include "server.h"
 #include "client.h"
-
-class TunChannel;
-using TunChannelPtr = std::shared_ptr<TunChannel>;
+#include "tunchannel.h"
 
 class TcpTunConn;
 using TcpTunConnPtr = std::shared_ptr<TcpTunConn>;
 
 class TcpTunServerBase;
 using TcpTunServerBasePtr = std::shared_ptr<TcpTunServerBase>;
+
+/** Tunnelling channel on a TCP or Unix stream: no ACKs, no sequence checks */
+class TcpTunChannel : public TunChannel
+{
+public:
+  TcpTunChannel(const TcpTunConnPtr& connection, uint8_t channelID);
+
+  void sendTunnelRequest(const CArray& cemi, bool notify = false) override;
+  void sendConfigRequest(const CArray& cemi) override;
+  void linkStopped(bool err) override;
+
+  void receiveTunnelRequest(EIBnet_TunnelRequest &r1);
+  void receiveConfigRequest(EIBnet_ConfigRequest &r1);
+
+private:
+  void send(const EIBNetIPPacket& p);
+
+  std::weak_ptr<TcpTunConn> connection;
+};
+
+using TcpTunChannelPtr = std::shared_ptr<TcpTunChannel>;
 
 /** Driver for tunnels */
 class TcpTunConn : public ClientConnectionBase, public std::enable_shared_from_this<TcpTunConn>
@@ -64,10 +83,9 @@ public:
 
   // Return the next free channel ID, or -1 if no channels are available
   int getFreeChannelID();
-  bool openChannel(const TunChannelPtr& channel);
-  void closeChannel(const TunChannelPtr& channel);
+  void closeChannel(const TunChannelPtr& channel, bool announce = false);
   // Return the channel with ID channelID or nullptr if there is no such channel
-  TunChannelPtr findChannel(uint8_t channelID);
+  TcpTunChannelPtr findChannel(uint8_t channelID);
 
   void send(const EIBNetIPPacket& p);
 
@@ -79,7 +97,8 @@ protected:
   int fd;
 
   uint8_t lastChannelID = 0;
-  std::map<uint8_t, TunChannelPtr> channels;
+  std::map<uint8_t, TcpTunChannelPtr> channels;
+  bool peer_gone = false;
 };
 
 class TcpTunServerBase : public NetServerBase

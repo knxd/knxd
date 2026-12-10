@@ -1,8 +1,8 @@
 """Management connections (DEVICE_MGMT_CONNECTION): the M_PropRead.req handler on all three servers.
 
 Only reading property 0 (the property count) of object 0 is answered with data.
-Every other read gets a zero-element answer. The handler is duplicated in
-`ConnState::config_request` (UDP) and `TunServiceConfig` (TCP/Unix).
+Every other read gets a zero-element answer. All three servers share the
+handler in `TunServiceConfig`.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import pytest
 
 from knxnet_wire import (
     DEVICE_CONFIGURATION_ACK,
-    E_DATA_CONNECTION,
     E_NO_ERROR,
     L_DATA_REQ,
     M_PROPREAD_CON,
@@ -68,15 +67,10 @@ async def test_other_objects_return_zero_elements(
     assert answer == bytes([M_PROPREAD_CON, 0x01, 0x02, 3, 0, 0x00, 0x00, 0])
 
 
-@pytest.mark.deviation
-async def test_start_index_above_255_loses_its_high_bits(
-    knxd_server: Server, new_endpoint: NewEndpoint, transport: str
-) -> None:
-    # The start index is computed as (b5 & 0x0f) | b6 instead of ((b5 & 0x0f) << 8) | b6,
-    # so a request for index 0x105 is answered as index 5.
+async def test_start_index_above_255_is_kept(knxd_server: Server, new_endpoint: NewEndpoint, transport: str) -> None:
     session = await management(knxd_server, new_endpoint, transport)
     answer = await read(session, prop_read(0, 0, 5, count=1, start=0x105))
-    assert answer == bytes([M_PROPREAD_CON, 0, 0, 0, 5, 0x00, 0x05, 0])
+    assert answer == bytes([M_PROPREAD_CON, 0, 0, 0, 5, 0x01, 0x05, 0])
 
 
 async def test_repeated_reads_keep_working(knxd_server: Server, new_endpoint: NewEndpoint, transport: str) -> None:
@@ -95,14 +89,14 @@ async def test_repeated_reads_keep_working(knxd_server: Server, new_endpoint: Ne
     ],
     ids=["short", "long", "other-service", "tunnel-code"],
 )
-async def test_unsupported_management_requests_get_no_answer(
+async def test_unsupported_management_requests_are_acked_but_dropped(
     knxd_server: Server, new_endpoint: NewEndpoint, transport: str, request_bytes: bytes
 ) -> None:
     session = await management(knxd_server, new_endpoint, transport)
     await session.send_cemi_raw(request_bytes, 0)
     if session.udp:
         ack = parse_sequenced(await session.endpoint.request_next(), DEVICE_CONFIGURATION_ACK)
-        assert ack.status == E_DATA_CONNECTION
+        assert ack.status == E_NO_ERROR
     assert await session.cemi_stream(0.7) == []
 
 

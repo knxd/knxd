@@ -277,166 +277,7 @@ EIBnetDriver::send_L_Data (LDataPtr l)
   send_Next();
 }
 
-bool ConnState::setup()
-{
-  // Force queuing so that a bad or unreachable client can't disable the whole system
-  if (!assureFilter("queue", true))
-    return false;
-  if (! SubDriver::setup())
-    return false;
-  if (type == CT_BUSMONITOR && ! dynamic_cast<Router *>(&server->router)->registerVBusmonitor(this))
-    return false;
-
-  addAddress(addr);
-  TRACEPRINTF (t, 8, "Start Conn %d", channel);
-  return true;
-}
-
-void ConnState::send_L_Busmonitor (LBusmonPtr l)
-{
-  if (type == CT_BUSMONITOR)
-    {
-      out.put (Busmonitor_to_CEMI (0x2B, l, no++));
-      if (! retries)
-        send_trigger.send();
-    }
-}
-
-void ConnState::send_L_Data (LDataPtr l)
-{
-  if (type == CT_STANDARD)
-    {
-      assert (!do_send_next);
-      do_send_next = true;
-      out.put (L_Data_ToCEMI (0x29, l));
-      if (! retries)
-        send_trigger.send();
-    }
-}
-
-int
-EIBnetServer::addClient (ConnType type, const EIBnet_ConnectRequest & r1,
-                         eibaddr_t addr)
-{
-  int id = 1;
-rt:
-  ITER(i, connections)
-  if ((*i)->channel == id)
-    {
-      id++;
-      goto rt;
-    }
-  if (id <= 0xff)  // TODO configurable maximum
-    {
-      LinkConnectClientPtr conn = LinkConnectClientPtr(new LinkConnectClient(std::dynamic_pointer_cast<EIBnetServer>(shared_from_this()), tunnel_cfg, t));
-      ConnStatePtr s = ConnStatePtr(new ConnState(this, conn, addr));
-      conn->set_driver(s);
-      s->channel = id;
-      s->daddr = r1.daddr;
-      s->caddr = r1.caddr;
-      s->retries = 0;
-      s->sno = 0;
-      s->rno = 0;
-      s->no = 1;
-      s->type = type;
-      s->nat = r1.nat;
-      if(!conn->setup())
-        return -1;
-      if(!static_cast<Router &>(router).registerLink(conn, true))
-        return -1;
-      connections.push_back(s);
-      return id;
-    }
-  return -1;
-}
-
-ConnState::ConnState (EIBnetServer *parent, LinkConnectClientPtr c, eibaddr_t addr)
-  : L_Busmonitor_CallBack(c->t->name), SubDriver (c)
-{
-  this->parent = parent;
-  t->setAuxName(FormatEIBAddr(addr));
-  timeout.set <ConnState,&ConnState::timeout_cb> (this);
-  sendtimeout.set <ConnState,&ConnState::sendtimeout_cb> (this);
-  send_trigger.set<ConnState,&ConnState::send_trigger_cb>(this);
-  send_trigger.start();
-  timeout.start(parent->keepalive, 0);
-  this->addr = addr;
-  TRACEPRINTF (t, 9, "has %s", FormatEIBAddr (addr));
-}
-
-void ConnState::sendtimeout_cb(ev::timer &, int)
-{
-  if (++retries <= 2)
-    {
-      send_trigger.send();
-      return;
-    }
-  CArray p = out.get ();
-  t->TracePacket (2, "dropped no-ACK", p.size(), p.data());
-  stop(true);
-}
-
-void ConnState::send_trigger_cb(ev::async &, int)
-{
-  if (out.empty ())
-    return;
-  EIBNetIPPacket p;
-  if (type == CT_CONFIG)
-    {
-      EIBnet_ConfigRequest r;
-      r.channel = channel;
-      r.seqno = sno;
-      r.CEMI = out.front ();
-      p = r.ToPacket ();
-    }
-  else
-    {
-      EIBnet_TunnelRequest r;
-      r.channel = channel;
-      r.seqno = sno;
-      r.CEMI = out.front ();
-      p = r.ToPacket ();
-    }
-  retries ++;
-  sendtimeout.start(TUNNELING_REQUEST_TIMEOUT,0);
-  std::static_pointer_cast<EIBnetServer>(server)->mcast->Send (p, daddr);
-}
-
-void ConnState::timeout_cb(ev::timer &, int)
-{
-  if (channel > 0)
-    {
-      EIBnet_DisconnectRequest r;
-      r.channel = channel;
-      if (GetSourceAddress (t, &caddr, &r.caddr))
-        {
-          r.caddr.sin_port = std::static_pointer_cast<EIBnetServer>(server)->Port;
-          r.nat = nat;
-          std::static_pointer_cast<EIBnetServer>(server)->Send (r.ToPacket (), caddr);
-        }
-    }
-  stop(true);
-}
-
-void ConnState::stop(bool err)
-{
-  TRACEPRINTF (t, 8, "Stop Conn %d", channel);
-  if (type == CT_BUSMONITOR)
-    dynamic_cast<Router *>(&server->router)->deregisterVBusmonitor(this);
-  timeout.stop();
-  sendtimeout.stop();
-  send_trigger.stop();
-  retries = 0;
-  std::static_pointer_cast<EIBnetServer>(server)->drop_connection (std::static_pointer_cast<ConnState>(shared_from_this()));
-  if (addr)
-    {
-      dynamic_cast<Router *>(&server->router)->release_client_addr(addr);
-      addr = 0;
-    }
-  SubDriver::stop(err);
-}
-
-void EIBnetServer::drop_connection (ConnStatePtr s)
+void EIBnetServer::drop_connection (UdpTunChannelPtr s)
 {
   drop_q.put(std::move(s));
   drop_trigger.send();
@@ -446,27 +287,18 @@ void EIBnetServer::drop_trigger_cb(ev::async &, int)
 {
   while (!drop_q.empty())
     {
-      ConnStatePtr s = drop_q.get();
+      UdpTunChannelPtr s = drop_q.get();
       ITER(i,connections)
       if (*i == s)
         {
           connections.erase (i);
-          auto c = std::dynamic_pointer_cast<LinkConnect>(s->conn.lock());
+          auto ll = std::dynamic_pointer_cast<TunServiceLinkLayer>(s->service);
+          auto c = ll ? std::dynamic_pointer_cast<LinkConnect>(ll->conn.lock()) : nullptr;
           if (c != nullptr)
             static_cast<Router &>(router).unregisterLink(c);
           break;
         }
     }
-}
-
-ConnState::~ConnState()
-{
-  TRACEPRINTF (t, 8, "CloseS");
-}
-
-void ConnState::reset_timer()
-{
-  timeout.set(parent->keepalive, 0);
 }
 
 void
@@ -589,7 +421,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       if (!GetSourceAddress (t, &r1.caddr, &r2.caddr))
         goto out;
       r2.caddr.sin_port = Port;
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
 
@@ -626,7 +458,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       d.family = 5;
       if (route)
         r2.services.push_back (d);
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == ROUTING_INDICATION)
@@ -655,7 +487,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       r2.channel = r1.channel;
       r2.status = E_CONNECTION_ID;
       ITER(i, connections)
-      if ((*i)->channel == r1.channel)
+      if ((*i)->channelID == r1.channel)
         {
           TRACEPRINTF ((*i)->t, 8, "CONNECTIONSTATE_REQUEST on %d", r1.channel);
           r2.status = 0;
@@ -665,7 +497,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       if (r2.status)
         TRACEPRINTF (t, 2, "Unknown connection %d", r2.channel);
 
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == DISCONNECT_REQUEST)
@@ -680,16 +512,17 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
       r2.status = E_CONNECTION_ID;
       r2.channel = r1.channel;
       ITER(i,connections)
-      if ((*i)->channel == r1.channel)
+      if ((*i)->channelID == r1.channel)
         {
           r2.status = 0;
           TRACEPRINTF ((*i)->t, 8, "DISCONNECT_REQUEST");
+          (*i)->disconnected = true;
           (*i)->stop(false);
           break;
         }
       if (r2.status)
         TRACEPRINTF (t, 8, "DISCONNECT_REQUEST on %d", r1.channel);
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == CONNECTION_REQUEST)
@@ -701,55 +534,30 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
           t->TracePacket (2, "unparseable CONNECTION_REQUEST", p1->data);
           goto out;
         }
-      r2.status = E_CONNECTION_TYPE;
-      if (r1.CRI.size() == 3 && r1.CRI[0] == 4)
+      if (!tunnel && r1.CRI.size() == 3 && r1.CRI[0] == TUNNEL_CONNECTION)
         {
-          eibaddr_t a = tunnel ? static_cast<Router &>(router).get_client_addr (t) : 0;
-          r2.CRD.resize (3);
-          r2.CRD[0] = 0x04;
-          if (tunnel)
-            TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ with %s", FormatEIBAddr(a));
-          r2.CRD[1] = (a >> 8) & 0xFF;
-          r2.CRD[2] = (a >> 0) & 0xFF;
-          if (!tunnel)
-            TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ, ignored, not tunneling");
-          else if (!a)
-            {
-              TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ no free addresses");
-              r2.status = E_NO_MORE_CONNECTIONS;
-            }
-          else if (r1.CRI[1] == 0x02 || r1.CRI[1] == 0x80)
-            {
-              int id = addClient ((r1.CRI[1] == 0x80) ? CT_BUSMONITOR : CT_STANDARD, r1, a);
-              if (id >= 0)
-                {
-                  r2.channel = id;
-                  r2.status = E_NO_ERROR;
-                }
-            }
-          else
-            {
-              r2.status = E_TUNNELING_LAYER;
-              TRACEPRINTF (t, 8, "bad CONNECTION_REQ: [1] x%02x", r1.CRI[1]);
-            }
-        }
-      else if (r1.CRI.size() == 1 && r1.CRI[0] == 3)
-        {
-          r2.CRD.resize (1);
-          r2.CRD[0] = 0x03;
-          TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ, no addr (mgmt)");
-          int id = addClient (CT_CONFIG, r1, 0);
-          if (id >= 0)
-            {
-              r2.channel = id;
-              r2.status = E_NO_ERROR;
-            }
+          TRACEPRINTF (t, 8, "Tunnel CONNECTION_REQ, ignored, not tunneling");
+          r2.status = E_CONNECTION_TYPE;
         }
       else
-        {
-          TRACEPRINTF (t, 8, "bad CONNECTION_REQ: size %d, [0] x%02x", r1.CRI.size(), r1.CRI[0]);
-          // XXX set status to something more reasonable
-        }
+        handleConnectRequest(r1, r2,
+                             [this, &r1]() -> TunChannelPtr
+                             {
+                               for (int id = 1; id <= 0xff; id++)  // TODO configurable maximum
+                                 {
+                                   bool used = false;
+                                   for (auto& c : connections)
+                                     used = used || c->channelID == id;
+                                   if (!used)
+                                     return std::make_shared<UdpTunChannel>(this, id, r1);
+                                 }
+                               return nullptr;
+                             },
+                             [this](const TunChannelPtr& c)
+                             {
+                               connections.push_back(std::static_pointer_cast<UdpTunChannel>(c));
+                             },
+                             std::dynamic_pointer_cast<Server>(shared_from_this()), tunnel_cfg, t);
       if (!GetSourceAddress (t, &r1.caddr, &r2.daddr))
         goto out;
       if (tunnel && (r2.status != E_NO_ERROR))
@@ -761,7 +569,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         }
       r2.daddr.sin_port = Port;
       r2.nat = r1.nat;
-      isock->Send (r2.ToPacket (), r1.caddr);
+      isock->Send (r2.ToPacket (IPV4_UDP), r1.caddr);
       goto out;
     }
   if (p1->service == TUNNEL_REQUEST)
@@ -775,7 +583,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         }
       if (tunnel)
         ITER(i,connections)
-        if ((*i)->channel == r1.channel)
+        if ((*i)->channelID == r1.channel)
           {
             (*i)->tunnel_request(r1, isock);
             goto out;
@@ -793,7 +601,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         }
       if (tunnel)
         ITER(i, connections)
-        if ((*i)->channel == r1.channel)
+        if ((*i)->channelID == r1.channel)
           {
             (*i)->tunnel_response (r1);
             goto out;
@@ -812,7 +620,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
         }
       TRACEPRINTF (t, 8, "CONFIG_REQ on %d",r1.channel);
       ITER(i, connections)
-      if ((*i)->channel == r1.channel)
+      if ((*i)->channelID == r1.channel)
         {
           (*i)->config_request (r1, isock);
           break;
@@ -828,7 +636,7 @@ EIBnetServer::handle_packet (EIBNetIPPacket *p1, EIBNetIPSocket *isock)
           goto out;
         }
       ITER(i, connections)
-      if ((*i)->channel == r1.channel)
+      if ((*i)->channelID == r1.channel)
         {
           (*i)->config_response (r1);
           goto out;
@@ -913,207 +721,5 @@ EIBnetDriver::error_cb ()
   EIBnetServer &parent = *std::static_pointer_cast<EIBnetServer>(server);
   ERRORPRINTF (t, E_ERROR | 47, "Communication error (driver): %s", strerror(errno));
   parent.stop(true);
-}
-
-void ConnState::tunnel_request(EIBnet_TunnelRequest &r1, EIBNetIPSocket *isock)
-{
-  EIBnet_TunnelACK r2;
-  r2.channel = r1.channel;
-  r2.seqno = r1.seqno;
-
-  if (rno == ((r1.seqno + 1) & 0xff))
-    {
-      TRACEPRINTF (t, 8, "Lost ACK for %d", rno);
-      isock->Send (r2.ToPacket (), daddr);
-      return;
-    }
-  if (rno != r1.seqno)
-    {
-      TRACEPRINTF (t, 8, "Wrong sequence %d<->%d",
-                   r1.seqno, rno);
-      return;
-    }
-  if (type == CT_STANDARD)
-    {
-      TRACEPRINTF (t, 8, "TUNNEL_REQ");
-      LDataPtr c = CEMI_to_L_Data (r1.CEMI, t);
-      if (c)
-        {
-          r2.status = 0;
-          if (c->source_address == 0)
-            c->source_address = addr;
-          if (r1.CEMI[0] == 0x11)
-            {
-              out.put (L_Data_ToCEMI (0x2E, c));
-              if (! retries)
-                send_trigger.send();
-            }
-          if (r1.CEMI[0] == 0x11 || r1.CEMI[0] == 0x29)
-            recv_L_Data (std::move(c));
-          else
-            TRACEPRINTF (t, 8, "Wrong leader x%02x", r1.CEMI[0]);
-        }
-      else
-        r2.status = 0x29;
-    }
-  else
-    {
-      TRACEPRINTF (t, 8, "Type not CT_STANDARD (%d)", type);
-      r2.status = 0x29;
-    }
-  rno++;
-  isock->Send (r2.ToPacket (), daddr);
-
-  reset_timer(); // presumably the client is alive if it can send
-}
-
-void ConnState::tunnel_response (EIBnet_TunnelACK &r1)
-{
-  TRACEPRINTF (t, 8, "TUNNEL_ACK");
-  if (sno != r1.seqno)
-    {
-      TRACEPRINTF (t, 8, "Wrong sequence %d<->%d",
-                   r1.seqno, sno);
-      return;
-    }
-  if (r1.status != 0)
-    {
-      TRACEPRINTF (t, 8, "Wrong status %d", r1.status);
-      return;
-    }
-  if (! retries)
-    {
-      TRACEPRINTF (t, 8, "Unexpected ACK 1");
-      return;
-    }
-  if (type != CT_STANDARD && type != CT_BUSMONITOR)
-    {
-      TRACEPRINTF (t, 8, "Unexpected Connection Type");
-      return;
-    }
-  sno++;
-
-  out.get ();
-  sendtimeout.stop();
-  reset_timer(); // presumably the client is alive if it can ack
-  retries = 0;
-  if (!out.empty())
-    send_trigger.send();
-  else if (do_send_next)
-    {
-      do_send_next = false;
-      send_Next();
-    }
-}
-
-void ConnState::config_request(EIBnet_ConfigRequest &r1, EIBNetIPSocket *isock)
-{
-  EIBnet_ConfigACK r2;
-  if (rno == ((r1.seqno + 1) & 0xff))
-    {
-      r2.channel = r1.channel;
-      r2.seqno = r1.seqno;
-      isock->Send (r2.ToPacket (), daddr);
-      return;
-    }
-  if (rno != r1.seqno)
-    {
-      TRACEPRINTF (t, 8, "Wrong sequence %d<->%d",
-                   r1.seqno, rno);
-      return;
-    }
-  r2.channel = r1.channel;
-  r2.seqno = r1.seqno;
-  if (type == CT_CONFIG && r1.CEMI.size() > 1)
-    {
-      if (r1.CEMI[0] == 0xFC) // M_PropRead.req
-        {
-          if (r1.CEMI.size() == 7)
-            {
-              CArray res, CEMI;
-              int obj = (r1.CEMI[1] << 8) | r1.CEMI[2];
-              int objno = r1.CEMI[3];
-              int prop = r1.CEMI[4];
-              int count = (r1.CEMI[5] >> 4) & 0x0f;
-              int start = (r1.CEMI[5] & 0x0f) | r1.CEMI[6];
-              res.resize (1);
-              res[0] = 0;
-              if (obj == 0 && objno == 0)
-                {
-                  if (prop == 0)
-                    {
-                      res.resize (2);
-                      res[0] = 0;
-                      res[1] = 0;
-                      start = 0;
-                    }
-                  else
-                    count = 0;
-                }
-              else
-                count = 0;
-              CEMI.resize (6 + res.size());
-              CEMI[0] = 0xFB;
-              CEMI[1] = (obj >> 8) & 0xff;
-              CEMI[2] = obj & 0xff;
-              CEMI[3] = objno;
-              CEMI[4] = prop;
-              CEMI[5] = ((count & 0x0f) << 4) | (start >> 8);
-              CEMI[6] = start & 0xff;
-              CEMI.setpart (res, 7);
-              r2.status = E_NO_ERROR;
-
-              out.push (CEMI);
-              if (! retries)
-                send_trigger.send();
-            }
-          else
-            r2.status = E_DATA_CONNECTION;
-        }
-      else
-        r2.status = E_DATA_CONNECTION;
-    }
-  else
-    r2.status = E_TUNNELING_LAYER;
-  rno++;
-  isock->Send (r2.ToPacket (), daddr);
-}
-
-void ConnState::config_response (EIBnet_ConfigACK &r1)
-{
-  TRACEPRINTF (t, 8, "CONFIG_ACK");
-  if (sno != r1.seqno)
-    {
-      TRACEPRINTF (t, 8, "Wrong sequence %d<->%d",
-                   r1.seqno, sno);
-      return;
-    }
-  if (r1.status != 0)
-    {
-      TRACEPRINTF (t, 8, "Wrong status %d", r1.status);
-      return;
-    }
-  if (!retries)
-    {
-      TRACEPRINTF (t, 8, "Unexpected ACK 2");
-      return;
-    }
-  if (type != CT_CONFIG)
-    {
-      TRACEPRINTF (t, 8, "Unexpected Connection Type");
-      return;
-    }
-  sno++;
-  sendtimeout.stop();
-
-  out.get ();
-  retries = 0;
-  if (!out.empty())
-    send_trigger.send();
-  else if (do_send_next)
-    {
-      do_send_next = false;
-      send_Next();
-    }
 }
 

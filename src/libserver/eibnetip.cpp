@@ -150,6 +150,15 @@ EIBNetIPSocket::stop(bool err)
     {
       io_recv.stop();
       io_send.stop();
+      // Best effort, so that e.g. DISCONNECT_REQUESTs sent on shutdown are not lost.
+      while (!send_q.empty ())
+        {
+          const struct _EIBNetIP_Send s = send_q.get ();
+          CArray p = s.data.ToPacket ();
+          t->TracePacket (0, "Send", p);
+          sendto (fd, p.data(), p.size(), 0,
+                  (const struct sockaddr *) &s.addr, sizeof (s.addr));
+        }
       if (multicast)
         setsockopt (fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, &maddr,
                     sizeof (maddr));
@@ -307,7 +316,7 @@ EIBNetIPSocket::io_recv_cb (ev::io &, int)
         {
           t->TracePacket (0, "Recv", i, buf);
           EIBNetIPPacket *p =
-            EIBNetIPPacket::fromPacket (CArray (buf, i), r);
+            EIBNetIPPacket::fromPacket (CArray (buf, i), r, IPV4_UDP);
           if (p)
             on_recv(p);
           else

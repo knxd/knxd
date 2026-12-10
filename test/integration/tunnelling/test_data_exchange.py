@@ -67,6 +67,20 @@ async def test_nonzero_source_address_is_kept(knxd_server: Server, new_endpoint:
     assert fields(confirmation)[1] == other
 
 
+async def test_learned_source_address_is_refused_from_another_tunnel(
+    knxd_server: Server, new_endpoint: NewEndpoint, transport: str
+) -> None:
+    first = await Session.connect(await new_endpoint(knxd_server, transport))
+    second = await Session.connect(await new_endpoint(knxd_server, transport))
+    receiver = await Session.connect(await new_endpoint(knxd_server, "tcp"))
+    other = 0x2345
+    await first.send_cemi(group_write_cemi(L_DATA_REQ, GROUP, source=other, value=0x80))
+    await second.send_cemi(group_write_cemi(L_DATA_REQ, GROUP, source=other, value=0x81))
+    # The router learned 0x2345 on the first tunnel, so the second may not use it.
+    received = [fields(c) for c in await receiver.cemi_stream(QUIET)]
+    assert [(source, apdu[2]) for _, source, _, apdu in received] == [(other, 0x80)]
+
+
 async def test_indication_carries_the_value(knxd_server: Server, new_endpoint: NewEndpoint, transport: str) -> None:
     sender = await Session.connect(await new_endpoint(knxd_server, transport))
     receiver = await Session.connect(await new_endpoint(knxd_server, "unix"))
