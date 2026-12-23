@@ -152,6 +152,9 @@ public:
   virtual void recv_Data(uint8_t *buf, size_t len) override; // to socket
   void send(CArray &); // from socket
 
+  /** closes the connection, while the link can still carry the T_Disconnect */
+  virtual void stop(bool err) override;
+
 private:
   const char *Name() const
   {

@@ -233,6 +233,13 @@ A_Connection::~A_Connection ()
     c->stop(false);
 }
 
+void
+A_Connection::stop (bool err)
+{
+  if (c)
+    c->stop (err);
+}
+
 A_GroupSocket::~A_GroupSocket ()
 {
   TRACEPRINTF (con->t, 7, "CloseGroupSocket");

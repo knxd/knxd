@@ -217,10 +217,9 @@ async def test_the_client_learns_that_the_device_disconnected(ends: tuple[Client
     assert await client.next() == CLOSED
 
 
-@pytest.mark.deviation
-async def test_a_closing_client_does_not_disconnect_from_the_device(ends: tuple[Client, Bus]) -> None:
-    # knxd should send a T_Disconnect. The device has to time out instead.
+async def test_a_closing_client_disconnects_from_the_device_once(ends: tuple[Client, Bus]) -> None:
     client, bus = ends
     await open_connection(client, bus)
     await client.stream.aclose()
+    assert await bus.next() == T_DISCONNECT
     assert await bus.tunnel.cemi_stream(QUIET_WAIT) == []
