@@ -66,8 +66,10 @@ E3=$(mktemp)
 E4=$(mktemp)
 E5=$(mktemp)
 
-PORT=$((9999 + $$))
-PORT2=$((9998 + $$))
+# PIDs can exceed the port range; also stay below the ephemeral ports.
+PORT=$((10000 + $$ % 20000))
+PORT2=$((PORT + 1))
+PORT3=$((PORT + 2))
 
 knxd -n K1 -B log -t 0xfffc -f 9 -e 4.1.0 -E 4.1.1:5 -B log -c -B log -u$S1 --multi-port -D -B log -A delay=200 -B pace -R -B log -T --Server=224.99.98.97:$PORT -bdummy: &
 KNX1=$!
@@ -77,7 +79,7 @@ sleep 2
 knxd -n K2 -B log -t 0xfffc -f 9 -e 4.2.0 -E 4.2.1:5 -D -B log -T -B log -R --Server=224.99.98.96:$PORT2 -B log -u$S2 -B log -b ip:224.99.98.97:$PORT &
 KNX2=$!
 sleep 2
-knxd -n K3 -B log -t 0xfffc -f 9 -e 4.3.0 -E 4.3.1:5 -B log -u$S3 -B log -b ipt:localhost:$PORT2:$((10001 + $$)) &
+knxd -n K3 -B log -t 0xfffc -f 9 -e 4.3.0 -E 4.3.1:5 -B log -u$S3 -B log -b ipt:localhost:$PORT2:$PORT3 &
 KNX3=$!
 #read RETURN
 trap 'echo T2; rm -f $L1 $L2 $E1 $E2 $EF; kill $KNX1 $KNX2 $KNX3; wait' 0 1 2
