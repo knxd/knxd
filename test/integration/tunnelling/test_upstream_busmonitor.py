@@ -26,7 +26,7 @@ from knxnet_wire import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
     from pathlib import Path
 
     from anyio.abc import SocketStream, UDPSocket
@@ -108,30 +108,54 @@ def write_config(tmp_path: Path) -> Callable[[int], str]:
     return write
 
 
-async def test_reserved_length_octet_in_a_monitored_frame(
+@pytest.fixture
+def monitor_upstream(
     procs: Processes, tool: Callable[[str], str], write_config: Callable[[int], str]
+) -> Callable[[list[bytes], int], Awaitable[list[str]]]:
+    """Return a function that sends cEMI frames to knxd and returns the next `count` text busmonitor messages."""
+
+    async def run(cemi_frames: list[bytes], count: int) -> list[str]:
+        async with await anyio.create_udp_socket(local_host="127.0.0.1") as upstream:
+            port = upstream.extra_attributes[anyio.abc.SocketAttribute.local_port]()
+            await procs.spawn("knxd", [tool("knxd"), write_config(port)])
+            host, client_port = await expect(upstream, CONNECT_REQUEST)
+            crd = bytes([4, TUNNEL_CONNECTION, 0x11, 0x0A])
+            response = Frame(CONNECT_RESPONSE, bytes([CHANNEL, 0]) + hpai(HOST_UDP, "127.0.0.1", port) + crd)
+            await upstream.sendto(response.encode(), host, client_port)
+
+            ports = await procs.wait_for_ports("knxd", ["server"])
+            async with await anyio.connect_tcp("127.0.0.1", ports["server"]) as client:
+                await client.send(OPEN_BUSMONITOR_TEXT)
+                assert await read_exactly(client, len(OPEN_BUSMONITOR_TEXT)) == OPEN_BUSMONITOR_TEXT
+                for seq, cemi in enumerate(cemi_frames):
+                    await upstream.sendto(tunnel_request(CHANNEL, seq, cemi).encode(), host, client_port)
+                    await expect(upstream, TUNNELLING_ACK)
+                return [await monitor_text(client) for _ in range(count)]
+
+    return run
+
+
+def busmon_ind(frame: bytes) -> bytes:
+    return bytes([L_BUSMON_IND, 0]) + frame
+
+
+async def test_reserved_length_octet_in_a_monitored_frame(
+    monitor_upstream: Callable[[list[bytes], int], Awaitable[list[str]]],
 ) -> None:
     # The length octet 0xFF used to wrap to an empty LSDU, which fails an assert in L_Data_PDU::Decode.
-    async with await anyio.create_udp_socket(local_host="127.0.0.1") as upstream:
-        port = upstream.extra_attributes[anyio.abc.SocketAttribute.local_port]()
-        await procs.spawn("knxd", [tool("knxd"), write_config(port)])
-        host, client_port = await expect(upstream, CONNECT_REQUEST)
-        crd = bytes([4, TUNNEL_CONNECTION, 0x11, 0x0A])
-        response = Frame(CONNECT_RESPONSE, bytes([CHANNEL, 0]) + hpai(HOST_UDP, "127.0.0.1", port) + crd)
-        await upstream.sendto(response.encode(), host, client_port)
-
-        ports = await procs.wait_for_ports("knxd", ["server"])
-        async with await anyio.connect_tcp("127.0.0.1", ports["server"]) as client:
-            await client.send(OPEN_BUSMONITOR_TEXT)
-            assert await read_exactly(client, len(OPEN_BUSMONITOR_TEXT)) == OPEN_BUSMONITOR_TEXT
-
-            texts = []
-            for seq, frame in enumerate([GOOD_FRAME, RESERVED_LENGTH_FRAME, GOOD_FRAME]):
-                request = tunnel_request(CHANNEL, seq, bytes([L_BUSMON_IND, 0]) + frame)
-                await upstream.sendto(request.encode(), host, client_port)
-                await expect(upstream, TUNNELLING_ACK)
-                texts.append(await monitor_text(client))
-
+    frames = [busmon_ind(f) for f in (GOOD_FRAME, RESERVED_LENGTH_FRAME, GOOD_FRAME)]
+    texts = await monitor_upstream(frames, 3)
     assert "from 1.1.5 to 1/0/1" in texts[0]
     assert texts[1].endswith("invalid LPDU")
     assert texts[2] == texts[0]
+
+
+async def test_truncated_busmonitor_indication_is_dropped(
+    monitor_upstream: Callable[[list[bytes], int], Awaitable[list[str]]],
+) -> None:
+    # The additional info length points past the end of the frame. knxd used to
+    # pass the resulting null pointer on to its busmonitor clients.
+    truncated = bytes([L_BUSMON_IND, 0xF0, 0x01, 0x02])
+    texts = await monitor_upstream([busmon_ind(GOOD_FRAME), truncated, busmon_ind(GOOD_FRAME)], 2)
+    assert "from 1.1.5 to 1/0/1" in texts[0]
+    assert texts[1] == texts[0]

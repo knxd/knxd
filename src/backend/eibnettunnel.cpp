@@ -325,7 +325,10 @@ EIBNetIPTunnel::read_cb (EIBNetIPPacket *p1)
       if (treq.CEMI[0] == 0x2B)
         {
           LBusmonPtr l2 = CEMI_to_Busmonitor (treq.CEMI, std::dynamic_pointer_cast<Driver>(shared_from_this()));
-          recv_L_Busmonitor (std::move(l2));
+          if (l2)
+            recv_L_Busmonitor (std::move(l2));
+          else
+            t->TracePacket (2, "unparseable busmonitor frame", treq.CEMI);
           break;
         }
       if (treq.CEMI[0] != 0x29)
