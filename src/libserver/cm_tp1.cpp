@@ -89,11 +89,9 @@ CArray L_Data_to_CM_TP1 (const LDataPtr & p, TP1_Format fmt)
 
   uint8_t len = p->lsdu.size() - 1;
 
-  bool ext;
-  if (fmt == TP1_as_received)
-    ext = (p->frame_format == 0);
-  else
-    ext = (len > 0x0f) || (p->ext_frame_format != 0);
+  bool ext = (len > 0x0f) || (p->ext_frame_format != 0);
+  if (fmt == TP1_as_received && p->frame_format == 0)
+    ext = true;
 
   CArray pdu;
   if (!ext)

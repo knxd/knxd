@@ -43,8 +43,9 @@ enum TP1_Format
    */
   TP1_auto = 0,
   /**
-   * Extended whenever the PDU says it arrived extended. Used where the frame
-   * must be reproduced as it appeared on the wire, e.g. busmonitor.
+   * As TP1_auto, but also extended whenever the PDU says it arrived extended.
+   * Used where the frame must be reproduced as it appeared on the wire, e.g.
+   * busmonitor. Telegrams from knxd's own clients did not arrive as a frame.
    */
   TP1_as_received,
 };
