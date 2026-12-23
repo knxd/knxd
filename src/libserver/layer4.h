@@ -193,6 +193,8 @@ public:
   /** send APDU to L3 */
   void recv_Data (const CArray & c);
 
+  /** link is up: open the connection by sending T_Connect */
+  void start();
   void stop(bool err);
 
 private:

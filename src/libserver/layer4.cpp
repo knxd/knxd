@@ -233,6 +233,13 @@ T_Connection::~T_Connection ()
 }
 
 void
+T_Connection::start ()
+{
+  Layer4common<CArray>::start ();
+  SendConnect ();
+}
+
+void
 T_Connection::send_L_Data (LDataPtr lpdu)
 {
   TPDUPtr tpdu = TPDU::fromPacket (lpdu->address_type, lpdu->destination_address, lpdu->lsdu, t);

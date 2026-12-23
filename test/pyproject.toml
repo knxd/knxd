@@ -18,6 +18,8 @@ packages = []
 
 [tool.pytest.ini_options]
 anyio_mode = "auto"
+# The KNXnet/IP client is also used by tests outside tunnelling/, to watch the bus.
+pythonpath = ["integration/tunnelling"]
 
 [tool.ruff]
 line-length = 120

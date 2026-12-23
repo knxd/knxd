@@ -38,6 +38,7 @@ Status of the test suite:
 | KNXnet/IP routing | | Planned |
 | KNXnet/IP tunnelling over UDP (`ets_router`), TCP (`tcptunsrv`) and Unix sockets (`unixtunsrv`) | `integration/tunnelling/` | Covered |
 | eibd client protocol (TCP `knxd_tcp` server): empty and malformed client messages | `integration/eibd_client/` | Covered |
+| eibd client protocol: connection-oriented transport (`EIB_OPEN_T_CONNECTION`) | `integration/eibd_client/` | Covered |
 | knxd client wire protocol (C client library, `knxtool`) | | Planned |
 | CGI read/write invocation and responses | | Planned |
 | Process lifecycle | | Planned |
@@ -83,6 +84,9 @@ protocol of the C client library, default port 6720) with a `dummy:` backend.
 `eibd_wire.py` builds that protocol's messages; it shares no code with knxd.
 `test_empty_apdu.py` sends the empty, truncated and oversized client messages
 from the denial-of-service reports and requires the daemon to survive them.
+`test_t_connection.py` covers transport connections (`EIB_OPEN_T_CONNECTION`):
+T_Connect, sequence numbers, ACK, NAK, repetition and disconnect. A tunnel client
+from `integration/tunnelling/` watches the bus and plays the device.
 
 ### Code coverage
 
