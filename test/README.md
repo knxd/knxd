@@ -69,6 +69,7 @@ difference: UDP has ACKs and sequence counters, TCP and Unix do not.
 | `test_discovery.py` | SEARCH and DESCRIPTION; tests with discovery enabled are marked `multicast` |
 | `test_udp_sequencing.py`, `test_udp_retransmission.py`, `test_udp_refusals.py` | UDP sequence counters, ACKs, retransmission, refusals in ACK status |
 | `test_stream_protocol.py`, `test_stream_framing.py` | TCP/Unix: no ACKs, stream framing, malformed headers |
+| `test_upstream_busmonitor.py` | knxd as a tunnel client (`ipt` driver): malformed busmonitor frames from the remote server |
 | `test_concurrency.py` | many clients on all three servers sending at once: delivery, order, L_Data.con |
 | `test_reply_address.py` | a KNXnet/IP reply address that cannot be served must not stop the daemon (known DoS fault pinned as `deviation`) |
 
@@ -80,8 +81,8 @@ retransmission, 2 s heartbeat).
 `integration/eibd_client/` talks to the TCP `knxd_tcp` server (the eibd client
 protocol of the C client library, default port 6720) with a `dummy:` backend.
 `eibd_wire.py` builds that protocol's messages; it shares no code with knxd.
-`test_empty_apdu.py` sends the empty and truncated client messages from the
-denial-of-service report and requires the daemon to survive them.
+`test_empty_apdu.py` sends the empty, truncated and oversized client messages
+from the denial-of-service reports and requires the daemon to survive them.
 
 ### Code coverage
 

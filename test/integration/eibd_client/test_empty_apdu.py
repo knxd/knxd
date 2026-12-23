@@ -1,4 +1,4 @@
-"""Empty APDU packets on the eibd client protocol must not stop the daemon.
+"""Empty and oversized APDU packets on the eibd client protocol must not stop the daemon.
 
 A client message of type EIB_APDU_PACKET (0x0025) with no data reaches
 T_Data_*_PDU::ToPacket() through the open sockets; when the APDU is empty
@@ -30,8 +30,10 @@ from eibd_wire import (
     EIB_GROUP_PACKET,
     EIB_INVALID_REQUEST,
     EIB_OPEN_T_BROADCAST,
+    EIB_OPEN_T_CONNECTION,
     EIB_OPEN_T_GROUP,
     EIB_OPEN_T_INDIVIDUAL,
+    EIB_OPEN_T_TPDU,
     GROUP_WRITE_1,
     message,
     open_group_socket,
@@ -44,8 +46,9 @@ if TYPE_CHECKING:
     from ..conftest import Processes
     from .conftest import EibdServer
 
-# How long to wait for a reply, in seconds.
+# How long to wait for a reply, and how long for a crashed daemon to exit, in seconds.
 WAIT = 3.0
+DIE_WAIT = 1.0
 
 # The report's messages: a T_GROUP socket for 1/2/3 with the write-only flag set,
 # an empty data packet, and the same packet with a valid one-byte APDU.
@@ -60,6 +63,11 @@ AFFECTED_SOCKETS = [
     pytest.param(open_socket(EIB_OPEN_T_BROADCAST, write_only=True), id="broadcast"),
     pytest.param(open_socket(EIB_OPEN_T_INDIVIDUAL, write_only=True), id="individual"),
 ]
+
+# A group write with one byte more than the 255 a frame can carry.
+OVERSIZED_APDU = b"\x00\x80" + bytes(254)
+OPEN_TPDU = open_socket(EIB_OPEN_T_TPDU, address=0)
+TPDU_ADDRESS = b"\x11\x05"
 
 
 async def open_and_send(port: int, open_message: bytes, data_message: bytes) -> None:
@@ -89,9 +97,13 @@ async def open_and_send(port: int, open_message: bytes, data_message: bytes) -> 
 
 
 async def knxd_alive(procs: Processes) -> bool:
-    """True while knxd has not exited. Reaps the exit status of a dead process."""
+    """True if knxd does not exit within DIE_WAIT. Reaps the exit status of a dead process.
+
+    A crashing knxd closes its connections before its exit status is available, so
+    this has to wait a moment even when the connection is already gone.
+    """
     proc = procs.process("knxd")
-    with anyio.move_on_after(0.01):
+    with anyio.move_on_after(DIE_WAIT):
         await proc.wait()
     return proc.returncode is None
 
@@ -128,6 +140,35 @@ async def test_group_packet_without_an_apdu_keeps_the_daemon_running(eibd_server
     port, procs = eibd_server
     await open_and_send(port, OPEN_GROUP_SOCKET, message(EIB_GROUP_PACKET, b"\x0a\x03"))
     assert await knxd_alive(procs), "knxd died on a group packet without an APDU"
+
+
+async def test_empty_tpdu_keeps_the_daemon_running(eibd_server: EibdServer) -> None:
+    # A TPDU packet with an address and no TPDU used to fail an assert in L_Data_to_CM_TP1.
+    port, procs = eibd_server
+    await open_and_send(port, OPEN_TPDU, message(EIB_APDU_PACKET, TPDU_ADDRESS))
+    assert await knxd_alive(procs), "knxd died on an empty TPDU"
+
+
+@pytest.mark.parametrize(
+    ("open_message", "data_message"),
+    [
+        *(pytest.param(*p.values, message(EIB_APDU_PACKET, OVERSIZED_APDU), id=p.id) for p in AFFECTED_SOCKETS),
+        pytest.param(
+            open_socket(EIB_OPEN_T_CONNECTION, address=0x1105),
+            message(EIB_APDU_PACKET, OVERSIZED_APDU),
+            id="connection",
+        ),
+        pytest.param(OPEN_TPDU, message(EIB_APDU_PACKET, TPDU_ADDRESS + OVERSIZED_APDU), id="tpdu"),
+        pytest.param(OPEN_GROUP_SOCKET, message(EIB_GROUP_PACKET, b"\x0a\x03" + OVERSIZED_APDU), id="group-socket"),
+    ],
+)
+async def test_oversized_apdu_keeps_the_daemon_running(
+    eibd_server: EibdServer, open_message: bytes, data_message: bytes
+) -> None:
+    # A 256-byte APDU used to fail an assert in L_Data_to_CM_TP1.
+    port, procs = eibd_server
+    await open_and_send(port, open_message, data_message)
+    assert await knxd_alive(procs), "knxd died on a 256-byte APDU"
 
 
 async def test_empty_apdu_without_a_socket_is_rejected(eibd_server: EibdServer) -> None:
