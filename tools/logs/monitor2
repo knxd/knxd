@@ -5,3 +5,4 @@ L_Busmon: BC 43 02 0A 03 D1 00 86 5C :L_Data low from 4.3.2 to 1/2/3 hops: 05 T_
 L_Busmon: BC 41 04 0A 03 D1 00 87 59 :L_Data low from 4.1.4 to 1/2/3 hops: 05 T_Data_Group A_GroupValue_Write (small) 07 
 L_Busmon: BC 43 03 0A 03 D1 00 88 53 :L_Data low from 4.3.3 to 1/2/3 hops: 05 T_Data_Group A_GroupValue_Write (small) 08 
 L_Busmon: BC 42 05 0A 03 E4 00 80 04 05 06 6E :L_Data low from 4.2.5 to 1/2/3 hops: 06 T_Data_Group A_GroupValue_Write 04 05 06 
+L_Busmon: 3C E0 42 04 0A 03 2B 00 80 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 84 :L_Data low from 4.2.4 to 1/2/3 hops: 06 T_Data_Group A_GroupValue_Write 01 02 03 04 05 0

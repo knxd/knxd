@@ -87,6 +87,8 @@ from the denial-of-service reports and requires the daemon to survive them.
 `test_t_connection.py` covers transport connections (`EIB_OPEN_T_CONNECTION`):
 T_Connect, sequence numbers, ACK, NAK, repetition and disconnect. A tunnel client
 from `integration/tunnelling/` watches the bus and plays the device.
+`test_busmonitor.py` checks the frames a virtual busmonitor shows for telegrams
+from knxd's own clients.
 
 ### Code coverage
 

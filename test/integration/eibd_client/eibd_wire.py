@@ -11,6 +11,8 @@ from __future__ import annotations
 import struct
 
 # Message types, from eibtypes.h.
+EIB_OPEN_VBUSMONITOR = 0x0012
+EIB_BUSMONITOR_PACKET = 0x0014
 EIB_OPEN_T_CONNECTION = 0x0020
 EIB_OPEN_T_INDIVIDUAL = 0x0021
 EIB_OPEN_T_GROUP = 0x0022
