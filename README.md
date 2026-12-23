@@ -54,143 +54,31 @@ You need to either change their configuration, or add "-u /tmp/eib"
 to knxd's options.
 (This was the default for "-u" before version 0.11.)
 
-## New Features since 0.12
 
-### see https://github.com/knxd/knxd/blob/v0.12/README.md for earlier changes
+## Security Model
 
-* 0.14.51
+The KNX/IP protocol is insecure. There is no authentication and no
+encryption: anybody who can reach a KNX/IP server or router can read all
+traffic on your bus and control every device on it. The same is true for
+knxd's bespoke client protocol (TCP port 6720).
 
-  * Added a "heartbeat-timeout" option to the tunnel server
+Thus, do **not** use knxd on a network with untrusted hosts, let alone
+expose its ports to the open Internet. Use a separate network, a firewall,
+and/or a VPN.
 
-* 0.14.41
+### KNX/Secure
 
-  * speed up CGI initial setup (a lot)
-  * support another USB interface
-  * found another uninitialized variable
+Support for KNX/IP Secure is still a work in progress. We expect to support
+it soon. However, while KNX Secure adds a security layer, we do **not**
+expect said support to fundamentally change the situation.
 
-* 0.14.39
+### Vulnerability reporting and disclosure
 
-  * Fixed two problems with the "pace" filter that resulted in excessive
-    delays.
+KNXD does not have a vulnerability reporting channel or a disclosure
+policy: an untrusted host on your KNX network can already send arbitrary
+messages, flood the bus, etc., thus is able to disrupt your installation at
+will. Fixing bugs in KNXD can not change this fact.
 
-* 0.14.38
-
-  * knxd's udev rules were lost in the Debian branch.
-    Restored (to systemd subdir).
-
-* 0.14.37
-
-  * Fix a memory leak in the FT12 driver
-  * fix the console rule in README
-
-* 0.14.35
-
-  * Fixes for FreeBSD
-
-* 0.14.34
-
-  * Cleanup: remove debian packaging, will be in a separate branch
-
-* 0.14.33
-  
-  * There is a new "retry" filter which controls closing and re-opening a
-    misbehaving driver. This filter is implicitly auto-inserted in front of
-    a driver.
-
-  * Internal: Driver errors are now signalled with "stopped(true)" instead
-    of "errored" which reduces code duplication.
-
-  * Default timeout for EMI acks increased to 2 seconds
-    Some USB interfaces manage to be abysmally slow
-    Also hopefully-fixed USB retry and shutdown handling so that the
-    "retry" filter can do its work.
-
-  * Replies from devices in programming mode are no longer retransmitted to
-    the originating interface.
-
-* 0.14.32
-
-  * Tags no longer use a leading 'v'.
-
-  * udev rule for SATEL USB interface
-
-* 0.14
-
-  * Code configuration
-
-    * There are no longer separate --enable-tpuarts and --enable-tpuarttcp
-      options. Instead, you control both with --enable-tpuart. (This is the
-      default anyway.)
-
-  * Configuration file
-
-    * includes a translator (knxd\_args) from options to config file
-    
-    * All settings are still usable via the command line
-
-  * Complete stack refactored
-
-    * You may now use global filters.
-
-    * USB handling updated
-
-    * Most device-specific drivers are now split into a top part which
-      translates KNX packets to wire format (usually CEMI), and a bottom
-      part which transmits/receives the actual data. This enables extensive
-      code sharing; knxd also can use TCP connections instead of actual
-      serial devices.
-
-  * Startup sequencing fixed: KNX packets will not be routed
-    until all interfaces are ready.
-
-    Also, systemd will not be signalled until then.
-
-    * Configuration options to not start, or start and ignore failures of,
-      specific interfaces
-
-    * knxd will now retry setting up an interface
-
-  * use libfmt for sane and type-safe formatting of error and trace messages
-
-  * packet-level "logging" calls in various drivers have been removed
-
-    * logging packets is now done with the new "log" filter
-
-    * Logging of complete packets (inconsistently bit 1, 2, or 8 of the
-      tracing mask) has been removed
-
-    This also applies to global packet logging.
-
-  * Complain loudly (and early) if knxd needs -E / client-addrs=X.Y.Z:N
-
-  * knxd can restart links when they fail, or start to come up.
-
-  * Interfaces are now either used normally, or in bus monitor mode.
-    This is set in the configuration file / on the command line.
-    There is no longer a way to switch between these modes;
-    "knxtool busmonitor" will no longer change the state of any interface.
-
-  * Queuing and flow control
-
-    Previously, all drivers implemented their own queueing for
-    outgoing packets, resulting in duplicate code and hidden errors.
-
-    In v0.14, the main queueing system will pace packets for the slowest device.
-    If you don't want that, use the "queue" filter on the slow device(s).
-
-    All queues in individual drivers have been removed.
-
-  * EMI handling refactored
-
-    This eliminated some common code, found a couple of bugs, and lets us
-    use a common logging module (controlled by bit 0 of the tracing mask)
-    for comprehensive packet debugging.
-
-0.12
-
-  * knxd was rewritten to use libev instead of pthsem.
-
-  * knxd now supports multiple interfaces, back-ends, and KNX packet filters.
 
 ## History
 
@@ -367,7 +255,7 @@ to ``/boot/config.txt``, run ``systemctl disable hciuart``, and
 reboot. The console and the TPUART module is now back on ``ttyAMA0``.
 
 
-## Migrating to 0.14
+## Migrating to 0.14 or later
 
 * If you build knxd yourself: install the ``libfmt-dev`` package, if
   possible.

@@ -243,7 +243,7 @@ A_GroupSocket::~A_GroupSocket ()
 void
 A_Broadcast::recv_Data(uint8_t *buf, size_t len)
 {
-  if (len < 2 || EIBTYPE (buf) != EIB_APDU_PACKET)
+  if (len < 3 || len > 2 + 0xff || EIBTYPE (buf) != EIB_APDU_PACKET)
     {
       on_error();
       return;
@@ -255,7 +255,7 @@ A_Broadcast::recv_Data(uint8_t *buf, size_t len)
 void
 A_Group::recv_Data(uint8_t *buf, size_t len)
 {
-  if (len < 2 || EIBTYPE (buf) != EIB_APDU_PACKET)
+  if (len < 3 || len > 2 + 0xff || EIBTYPE (buf) != EIB_APDU_PACKET)
     {
       on_error();
       return;
@@ -267,7 +267,7 @@ A_Group::recv_Data(uint8_t *buf, size_t len)
 void
 A_TPDU::recv_Data(uint8_t *buf, size_t len)
 {
-  if (len < 4 || EIBTYPE (buf) != EIB_APDU_PACKET)
+  if (len < 5 || len > 4 + 0xff || EIBTYPE (buf) != EIB_APDU_PACKET)
     {
       on_error();
       return;
@@ -282,7 +282,7 @@ A_TPDU::recv_Data(uint8_t *buf, size_t len)
 void
 A_Individual::recv_Data(uint8_t *buf, size_t len)
 {
-  if (len < 2 || EIBTYPE (buf) != EIB_APDU_PACKET)
+  if (len < 3 || len > 2 + 0xff || EIBTYPE (buf) != EIB_APDU_PACKET)
     {
       on_error();
       return;
@@ -294,7 +294,7 @@ A_Individual::recv_Data(uint8_t *buf, size_t len)
 void
 A_Connection::recv_Data(uint8_t *buf, size_t len)
 {
-  if (len < 2 || EIBTYPE (buf) != EIB_APDU_PACKET)
+  if (len < 3 || len > 2 + 0xff || EIBTYPE (buf) != EIB_APDU_PACKET)
     {
       on_error();
       return;
@@ -306,7 +306,7 @@ A_Connection::recv_Data(uint8_t *buf, size_t len)
 void
 A_GroupSocket::recv_Data(uint8_t *buf, size_t len)
 {
-  if (len < 4 || EIBTYPE (buf) != EIB_GROUP_PACKET)
+  if (len < 5 || len > 4 + 0xff || EIBTYPE (buf) != EIB_GROUP_PACKET)
     {
       on_error();
       return;

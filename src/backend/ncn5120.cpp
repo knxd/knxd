@@ -34,6 +34,7 @@ protected:
   void setstate(enum TSTATE state);
 
   void RecvLPDU (const uint8_t * data, int len);
+  void index_prefix (CArray &w, unsigned i);
   virtual LLserial * create_serial(LowLevelIface* parent, IniSectionPtr& s);
 };
 
@@ -79,6 +80,15 @@ void NCN5120wrap::RecvLPDU (const uint8_t * data, int len)
 {
   skip_char = true;
   TPUARTwrap::RecvLPDU (data, len);
+}
+
+void
+NCN5120wrap::index_prefix (CArray &w, unsigned i)
+{
+  // The control byte holds six index bits. U_L_DataOffset.req sets the
+  // upper three; they are reset when a new frame starts.
+  if (i && !(i & 0x3f))
+    w.push_back (0x08 | (i >> 6));
 }
 
 void

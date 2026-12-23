@@ -55,7 +55,7 @@ public:
   // void start();
   // void stop(bool err);
 
-  void Send (EIBNetIPPacket p, struct sockaddr_in addr);
+  void SendToClient (EIBNetIPPacket p, struct sockaddr_in addr);
 
   void send_L_Data (LDataPtr l);
 
@@ -96,6 +96,12 @@ public:
   {
     if (sock)
       sock->Send (p, addr);
+  }
+
+  inline void SendToClient (EIBNetIPPacket p, struct sockaddr_in addr)
+  {
+    if (sock)
+      sock->SendToClient (p, addr);
   }
 
   bool checkAddress(eibaddr_t) const

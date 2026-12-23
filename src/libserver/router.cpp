@@ -725,6 +725,13 @@ Router::recv_L_Data (LDataPtr l, LinkConnect& link)
 {
   LinkConnectPtr l2x = nullptr;
 
+  // a TP1/cEMI frame carries 1 to 255 bytes of LSDU
+  if (l->lsdu.size() < 1 || l->lsdu.size() > 0xff)
+    {
+      TRACEPRINTF (link.t, 3, "Dropping frame with invalid LSDU length %d", (int) l->lsdu.size());
+      return;
+    }
+
   if (l->address_type == IndividualAddress && l->destination_address == 0)
     {
       // Common problem with things that are not true gateways

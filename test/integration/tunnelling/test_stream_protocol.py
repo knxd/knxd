@@ -11,6 +11,7 @@ from knxnet_wire import (
     E_NO_ERROR,
     L_DATA_CON,
     L_DATA_IND,
+    L_DATA_REQ,
     TUNNEL_BUSMONITOR,
     TUNNELLING_REQUEST,
     Frame,
@@ -20,7 +21,7 @@ from knxnet_wire import (
     tunnel_ack,
     tunnel_request,
 )
-from server_config import PROP_READ, REQUEST, NewEndpoint, Server, stream
+from server_config import GROUP, PROP_READ, REQUEST, NewEndpoint, Server, stream
 from tunnel_session import Session
 
 
@@ -105,3 +106,29 @@ async def test_two_channels_on_one_connection_each_get_the_telegram(
     requests = [parse_sequenced(f, TUNNELLING_REQUEST) for f in await endpoint.drain(0.7)]
     assert sorted(r.channel for r in requests) == sorted([first.channel, second.channel])
     assert [r.cemi[0] for r in requests] == [L_DATA_IND, L_DATA_IND]
+
+
+def long_write_cemi(length: int) -> bytes:
+    """An L_Data.req to GROUP in an extended frame, with an LSDU of `length` bytes."""
+    head = bytes([L_DATA_REQ, 0, 0x3C, 0xE0, 0, 0]) + GROUP.to_bytes(2, "big")
+    return head + bytes([length - 1, 0x00, 0x80]) + bytes(length - 2)
+
+
+async def test_oversized_lsdu_is_dropped(knxd_server: Server, new_endpoint: NewEndpoint, stream_transport: str) -> None:
+    # Length octet 0xFF announces 256 bytes, one more than a frame can carry. Confirming
+    # that request used to fail an assert in L_Data_ToCEMI and stop the daemon.
+    endpoint = await stream(knxd_server, new_endpoint, stream_transport)
+    session = await Session.connect(endpoint)
+    await session.send_cemi(long_write_cemi(256))
+    await endpoint.expect_silence()
+    assert await session.connection_state() == E_NO_ERROR
+
+
+async def test_longest_lsdu_is_confirmed(knxd_server: Server, new_endpoint: NewEndpoint, stream_transport: str) -> None:
+    session = await Session.connect(await stream(knxd_server, new_endpoint, stream_transport))
+    request = long_write_cemi(255)
+    await session.send_cemi(request)
+    confirmation = await session.next_cemi()
+    assert confirmation is not None, "no L_Data.con"
+    assert confirmation[0] == L_DATA_CON
+    assert confirmation[8:] == request[8:]
