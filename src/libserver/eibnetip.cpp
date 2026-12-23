@@ -249,12 +249,13 @@ EIBNetIPSocket::SetMulticastTTL (int ttl)
 }
 
 void
-EIBNetIPSocket::Send (EIBNetIPPacket p, struct sockaddr_in addr)
+EIBNetIPSocket::Send (EIBNetIPPacket p, struct sockaddr_in addr, bool may_fail)
 {
   struct _EIBNetIP_Send s;
   t->TracePacket (1, "Send", p.data);
   s.data = p;
   s.addr = addr;
+  s.may_fail = may_fail;
 
   if (send_q.empty())
     io_send.start(fd, ev::WRITE);
@@ -290,7 +291,8 @@ EIBNetIPSocket::io_send_cb (ev::io &, int)
               t->TracePacket (0, "EIBnetSocket:drop", p);
               send_q.get ();
               send_error = 0;
-              on_error();
+              if (!s.may_fail)
+                on_error();
             }
         }
     }

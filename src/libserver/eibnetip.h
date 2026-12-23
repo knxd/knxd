@@ -455,6 +455,8 @@ struct _EIBNetIP_Send
   EIBNetIPPacket data;
   /** destination address */
   struct sockaddr_in addr;
+  /** just drop the packet if it can't be sent, instead of calling on_error */
+  bool may_fail;
 };
 
 /** EIBnet/IP socket */
@@ -476,10 +478,16 @@ public:
   /** set multicast TTL (default: 1) */
   bool SetMulticastTTL (int ttl);
   /** sends a packet */
-  void Send (EIBNetIPPacket p, struct sockaddr_in addr);
+  void Send (EIBNetIPPacket p, struct sockaddr_in addr, bool may_fail = false);
   void Send (EIBNetIPPacket p)
   {
     Send (p, sendaddr);
+  }
+  /** sends a packet to an address which a client told us. That address may be
+   * unusable, which must not affect anybody else. */
+  void SendToClient (EIBNetIPPacket p, struct sockaddr_in addr)
+  {
+    Send (p, addr, true);
   }
 
   /** get the port this socket is bound to (network byte order) */

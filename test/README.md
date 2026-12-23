@@ -71,7 +71,7 @@ difference: UDP has ACKs and sequence counters, TCP and Unix do not.
 | `test_stream_protocol.py`, `test_stream_framing.py` | TCP/Unix: no ACKs, stream framing, malformed headers |
 | `test_upstream_busmonitor.py` | knxd as a tunnel client (`ipt` driver): malformed busmonitor frames from the remote server |
 | `test_concurrency.py` | many clients on all three servers sending at once: delivery, order, L_Data.con |
-| `test_reply_address.py` | a KNXnet/IP reply address that cannot be served must not stop the daemon (known DoS fault pinned as `deviation`) |
+| `test_reply_address.py` | a KNXnet/IP reply address that cannot be served must not stop the daemon |
 
 The suite waits for real protocol timeouts (1 s tunnelling and 10 s management
 retransmission, 2 s heartbeat).
