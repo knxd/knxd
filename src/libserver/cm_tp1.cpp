@@ -54,6 +54,8 @@ LDataPtr CM_TP1_to_L_Data (const CArray & c, TracePtr)
       l->ext_frame_format = c[1] & 0x0f;
       l->source_address = (c[2] << 8) | (c[3]);
       l->destination_address = (c[4] << 8) | (c[5]);
+      if (c[6] == 0xff)
+        return nullptr; // reserved length; the LSDU can have at most 255 octets
       uint8_t len = c[6] + 1;
       if (len + 8 != c.size())
         {
